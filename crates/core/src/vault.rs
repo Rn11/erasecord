@@ -467,7 +467,8 @@ fn numbered(dir: &Path, prefix: &str) -> io::Result<Vec<(u32, PathBuf)>> {
 }
 
 /// The messages of all record files, oldest first; a file cut off by a
-/// crash gives what it has.
+/// crash gives what it has. A file that cannot be decrypted at all is an
+/// error: the list would otherwise be sealed incomplete and the parts deleted.
 fn read_records(
     parts: &Path,
     identity: &x25519::Identity,
@@ -476,9 +477,8 @@ fn read_records(
     let mut seen = HashSet::new();
     for (_, path) in numbered(parts, "records-").map_err(|err| err.to_string())? {
         let file = File::open(&path).map_err(|err| err.to_string())?;
-        let Ok(reader) = decrypt_with(identity, BufReader::new(file)) else {
-            continue;
-        };
+        let reader = decrypt_with(identity, BufReader::new(file))
+            .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
         for line in BufReader::new(reader).lines() {
             let Ok(line) = line else { break };
             if let Ok(row) = serde_json::from_str::<serde_json::Value>(&line) {

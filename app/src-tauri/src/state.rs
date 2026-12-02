@@ -69,8 +69,10 @@ impl AppState {
 
     pub fn set_session(&self, session: Option<Session>) {
         *self.session.lock().unwrap() = session;
-        // Another account, or none: forget everything found for the last.
+        // Another account, or none: forget everything found for the last,
+        // including the text of the messages the last run deleted.
         self.messages.clear();
+        self.last_run.lock().unwrap().clear();
         *self.lists.lock().unwrap() = Lists::default();
     }
 
