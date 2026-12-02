@@ -215,7 +215,7 @@
               <span class="warn">{t("progress.couldNotSearch")}</span>
             {:else}
               {num(item.stats.deleted)}{#if item.estimate !== null}<span class="muted">&nbsp;/&nbsp;{num(item.estimate)}</span>{/if}
-              {#if item.status === "done"}<span class="check" aria-label={t("progress.doneTag")}>✓</span>{/if}
+              {#if item.status === "done"}<span class="check" role="img" aria-label={t("progress.doneTag")}>✓</span>{/if}
               {#if item.status === "stopped"}<span class="muted">· {t("progress.stoppedTag")}</span>{/if}
             {/if}
           </span>
@@ -254,19 +254,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    color: var(--accent);
-    cursor: pointer;
-  }
-
-
-
-
 
   .progress {
     display: grid;

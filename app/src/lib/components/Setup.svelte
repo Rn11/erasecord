@@ -733,6 +733,7 @@
     font-weight: 500;
     color: var(--muted);
     margin-left: 4px;
+    font-variant-numeric: tabular-nums;
   }
 
   .toolbar {
@@ -760,6 +761,7 @@
     padding: 7px 8px;
     border-radius: 8px;
     cursor: pointer;
+    transition: background-color 120ms ease-out;
   }
 
   .row:hover {
@@ -837,6 +839,7 @@
     padding: 4px 6px;
     border-radius: 6px;
     cursor: pointer;
+    transition: background-color 120ms ease-out;
   }
 
   .channel:hover {
@@ -983,12 +986,19 @@
   .chip {
     display: inline-flex;
     align-items: center;
+    min-height: 26px;
     padding: 3px 10px;
     border: 1px solid var(--border);
     border-radius: 999px;
     font-size: 13px;
     cursor: pointer;
     user-select: none;
+    transition-property: background-color, border-color;
+    transition-duration: 120ms;
+  }
+
+  .chip:hover {
+    border-color: color-mix(in srgb, var(--border) 50%, var(--muted));
   }
 
   .chip input {
@@ -1027,13 +1037,7 @@
   }
 
   .link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
     font-weight: 400;
-    color: var(--accent);
-    cursor: pointer;
   }
 
   .choice {

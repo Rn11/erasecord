@@ -118,13 +118,26 @@ function subtract(now: Date, amount: number, unit: AgeUnit): Date {
       date.setDate(date.getDate() - 7 * amount);
       break;
     case "months":
-      date.setMonth(date.getMonth() - amount);
+      setMonthClamped(date, date.getMonth() - amount);
       break;
     case "years":
-      date.setFullYear(date.getFullYear() - amount);
+      setMonthClamped(date, date.getMonth() - 12 * amount);
       break;
   }
   return date;
+}
+
+/**
+ * Moves `date` to `month` (may be outside 0..11) and keeps the day, clamped
+ * to the last day of that month: 31 March minus one month is 28 February,
+ * not 3 March, which would be newer than meant.
+ */
+function setMonthClamped(date: Date, month: number) {
+  const day = date.getDate();
+  date.setDate(1);
+  date.setMonth(month);
+  const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, last));
 }
 
 /** The conditions of a filter, one short statement each. */
@@ -167,8 +180,10 @@ export function formatDate(iso: string): string {
 export function formatDuration(ms: number): string {
   const unit = (value: number, name: "second" | "minute" | "hour") =>
     new Intl.NumberFormat(i18n.locale, { style: "unit", unit: name, unitDisplay: "short" }).format(value);
+  if (!Number.isFinite(ms)) ms = 0;
+  const seconds = Math.max(1, Math.round(ms / 1000));
   const minutes = Math.round(ms / 60_000);
-  if (ms < 60_000) return unit(Math.max(1, Math.round(ms / 1000)), "second");
+  if (seconds < 60) return unit(seconds, "second");
   if (minutes < 60) return unit(minutes, "minute");
   return `${unit(Math.floor(minutes / 60), "hour")} ${unit(minutes % 60, "minute")}`;
 }
@@ -205,7 +220,8 @@ export function describeSkip(reason: SkipReason): string {
 /** A one-line excerpt of a message for the activity log. */
 export function messagePreview(content: string, attachments: number): string {
   const text = content.split(/\s+/).filter(Boolean).join(" ");
-  if (text) return text.length > 100 ? `${text.slice(0, 100)}…` : text;
+  const chars = [...text];
+  if (text) return chars.length > 100 ? `${chars.slice(0, 100).join("")}…` : text;
   return attachments ? t("preview.attachments", { count: attachments }) : t("preview.noPreview");
 }
 

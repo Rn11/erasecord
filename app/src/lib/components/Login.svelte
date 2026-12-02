@@ -32,7 +32,7 @@
     busy = true;
     error = null;
     try {
-      const result = await api.login(token, remember);
+      const result = await api.login(token.trim(), remember);
       token = "";
       onLogin(result.user, result.remember_error);
     } catch (err) {

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use erasecord_core::insights::{
     Index, Info, LinksReport, Overview, PlacesReport, Scope, SearchResult, Timeline, WordsReport,
 };
-use erasecord_core::job::{self, Event, Filter, JobOptions, PreviewEntry, Stats};
+use erasecord_core::job::{self, Event, Filter, JobControl, JobOptions, PreviewEntry, Stats};
 use erasecord_core::scan::{self, ScanEvent, ScanStats};
 use erasecord_core::vault::{self, EncryptedBackupSettings, KeySlot, SecretString};
 use erasecord_core::{
@@ -136,7 +136,14 @@ pub async fn restore_session(state: State<'_, AppState>) -> CommandResult<Option
     let Some(token) = token_store::load().await else {
         return Ok(None);
     };
-    let client = Client::with_config(&token, client_config())?;
+    let client = match Client::with_config(&token, client_config()) {
+        Ok(client) => client,
+        Err(Error::InvalidToken) => {
+            token_store::forget().await;
+            return Ok(None);
+        }
+        Err(err) => return Err(err.into()),
+    };
     match client.current_user().await {
         Ok(me) => {
             state.set_session(Some(Session {
@@ -312,10 +319,9 @@ pub async fn start_job(
     export: Option<ExportSettings>,
 ) -> CommandResult<Option<PathBuf>> {
     // Before anything is created or saved: a second run must not touch the
-    // running one's progress file.
-    if state.job().is_some() {
-        return Err(CommandError::busy());
-    }
+    // running one's progress file. The slot is held from here on, so two
+    // clicks in a row cannot both get past this point.
+    let slot = JobSlot::reserve(&state)?;
     let passphrase = backup_passphrase
         .map(PassphraseInput::resolve)
         .transpose()?;
@@ -323,9 +329,39 @@ pub async fn start_job(
     let export = open_export(export, options.dry_run, passphrase.clone()).await?;
     let path = export.as_ref().map(|e| e.path.clone());
     spawn_job(
-        app, &state, None, targets, filter, options, None, passphrase, export,
+        app, slot, None, targets, filter, options, None, passphrase, export,
     )?;
     Ok(path)
+}
+
+/// The one slot for a running clean-up, taken before anything is written
+/// and given back if starting fails before the job is spawned.
+struct JobSlot<'a> {
+    state: &'a AppState,
+    control: Option<JobControl>,
+}
+
+impl<'a> JobSlot<'a> {
+    fn reserve(state: &'a AppState) -> CommandResult<Self> {
+        let control = state.begin_job()?;
+        Ok(JobSlot {
+            state,
+            control: Some(control),
+        })
+    }
+
+    /// Hands the slot to the job that now owns it.
+    fn take(mut self) -> JobControl {
+        self.control.take().expect("job slot taken twice")
+    }
+}
+
+impl Drop for JobSlot<'_> {
+    fn drop(&mut self) {
+        if self.control.is_some() {
+            self.state.end_job();
+        }
+    }
 }
 
 /// Where and how to save the messages of a run while it goes.
@@ -472,9 +508,7 @@ pub async fn start_package_job(
     backup_passphrase: Option<PassphraseInput>,
     export: Option<ExportSettings>,
 ) -> CommandResult<Option<PathBuf>> {
-    if state.job().is_some() {
-        return Err(CommandError::busy());
-    }
+    let slot = JobSlot::reserve(&state)?;
     let package = state.package().ok_or_else(CommandError::no_package)?;
     // The package may have been opened before logging in.
     package.0.check_owner(state.session()?.me.id)?;
@@ -485,7 +519,7 @@ pub async fn start_package_job(
     let path = export.as_ref().map(|e| e.path.clone());
     spawn_job(
         app,
-        &state,
+        slot,
         Some(package),
         targets,
         filter,
@@ -503,7 +537,7 @@ pub async fn start_package_job(
 #[allow(clippy::too_many_arguments)]
 fn spawn_job(
     app: AppHandle,
-    state: &AppState,
+    slot: JobSlot<'_>,
     package: Option<(Arc<Package>, PathBuf)>,
     targets: Vec<Target>,
     filter: Filter,
@@ -512,6 +546,7 @@ fn spawn_job(
     backup_passphrase: Option<SecretString>,
     mut export: Option<RunExport>,
 ) -> CommandResult<()> {
+    let state = slot.state;
     let session = state.session()?;
     // A new encrypted backup: its folder and key are made before anything
     // is deleted.
@@ -554,7 +589,7 @@ fn spawn_job(
             })?),
             None => None,
         };
-    let control = state.begin_job()?;
+    let control = slot.take();
     state.clear_last_run();
     let cache = state.messages.clone();
     tauri::async_runtime::spawn(async move {
@@ -682,9 +717,7 @@ pub async fn resume_run(
     state: State<'_, AppState>,
     passphrase: Option<PassphraseInput>,
 ) -> CommandResult<UnfinishedRun> {
-    if state.job().is_some() {
-        return Err(CommandError::busy());
-    }
+    let slot = JobSlot::reserve(&state)?;
     let file =
         run_state_file(&app).ok_or_else(|| CommandError::other("no app data folder".into()))?;
     let saved = SavedRun::load(&file).map_err(|err| {
@@ -724,7 +757,7 @@ pub async fn resume_run(
     }
     spawn_job(
         app,
-        &state,
+        slot,
         package,
         targets,
         filter,

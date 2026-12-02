@@ -172,6 +172,9 @@
     const error = asCommandError(err);
     if (error.kind === "unauthorized" || error.kind === "not_logged_in") {
       user = null;
+      // Nothing of this account can go on; otherwise `busy` would stay true.
+      run = null;
+      scan = null;
       notice = t("page.tokenRejected");
       screen = "login";
       return null;
@@ -241,6 +244,12 @@
         if (event.event === "Started") updating.total = event.data.contentLength ?? null;
         else if (event.event === "Progress") updating.done += event.data.chunkLength;
       });
+      // A clean-up started meanwhile must not be killed by the restart.
+      if (busy) {
+        updating = null;
+        notice = t("update.busy");
+        return;
+      }
       const { relaunch } = await import("@tauri-apps/plugin-process");
       await relaunch();
     } catch (err) {
@@ -379,6 +388,7 @@
       content.without = content.without.filter(known);
       resetInsights();
       pkg = summary;
+      leaveOldSource();
       saveLastPackage(path, summary.messages);
       lastPackage = loadLastPackage();
     } catch (err) {
@@ -393,6 +403,20 @@
     pkg = null;
     resetInsights();
     clearSelection();
+    leaveOldSource();
+  }
+
+  /**
+   * A count or finished run still on screen belongs to the source that was
+   * open when it started; "Delete these now" must not run it against the
+   * new one.
+   */
+  function leaveOldSource() {
+    if (screen === "preview" || screen === "progress") {
+      scan = null;
+      run = null;
+      screen = "setup";
+    }
   }
 
   function openInsightsOffline() {
@@ -405,6 +429,11 @@
     if (!user) {
       notice = t("insights.loginToCleanUp");
       showLogin();
+      return;
+    }
+    if (busy) {
+      notice = t("error.busy");
+      tab = "cleanup";
       return;
     }
     selected.clear();
@@ -429,7 +458,12 @@
   }
 
   async function logout() {
-    await api.logout();
+    try {
+      await api.logout();
+    } catch (err) {
+      notice = errorMessage(err);
+      return;
+    }
     user = null;
     targets = [];
     clearSelection();
@@ -448,27 +482,33 @@
     filter = toFilter(range, skipPinned, content);
     saveLast(snapshot($state.snapshot(range), $state.snapshot(content), skipPinned, $state.snapshot(options)));
     const targets = $state.snapshot(selectedTargets);
-    scan = newScan(targets);
+    const mine = newScan(targets);
+    scan = mine;
     screen = "preview";
     try {
       if (pkg) {
         const result = await api.previewPackage(targets, $state.snapshot(filter));
+        // Back and Count again meanwhile: this answer belongs to the old count.
+        if (scan !== mine) return;
         scan = fromPackage(targets, result.entries, result.stats);
       } else {
-        await api.startScan(targets, $state.snapshot(filter), sanitizeOptions($state.snapshot(options)), scan.id);
+        await api.startScan(targets, $state.snapshot(filter), sanitizeOptions($state.snapshot(options)), mine.id);
       }
     } catch (err) {
       const message = fail(err);
-      if (scan) {
-        scan.running = false;
-        scan.error = message;
+      if (scan === mine) {
+        mine.running = false;
+        mine.error = message;
       }
     }
   }
 
   async function backToSetup() {
-    if (scan?.running) await api.stopScan();
-    screen = "setup";
+    try {
+      if (scan?.running) await api.stopScan();
+    } finally {
+      screen = "setup";
+    }
   }
 
   /**
@@ -516,14 +556,18 @@
   async function pause() {
     if (!run || run.pausedAt !== null) return;
     await api.pauseJob();
-    run.pausedAt = Date.now();
+    // The run may have ended while waiting.
+    if (run && run.summary === null && run.pausedAt === null) run.pausedAt = Date.now();
   }
 
   async function resume() {
     if (!run || run.pausedAt === null) return;
+    const since = run.pausedAt;
     await api.resumeJob();
-    run.pausedMs += Date.now() - run.pausedAt;
-    run.pausedAt = null;
+    if (run && run.pausedAt === since) {
+      run.pausedMs += Date.now() - since;
+      run.pausedAt = null;
+    }
   }
 
   async function finish() {
@@ -559,7 +603,7 @@
         <span class="user">
           <Avatar
             name={displayName(user)}
-            url={user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=64` : null}
+            url={user.avatar && /^[a-z0-9_]+$/i.test(user.avatar) ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=64` : null}
             size={26}
           />
           {displayName(user)}
@@ -759,6 +803,8 @@
     padding: 6px 12px;
     border-radius: 8px;
     cursor: pointer;
+    transition-property: background-color, color;
+    transition-duration: 120ms;
   }
 
   .tabs button:hover {
@@ -819,14 +865,6 @@
     width: 180px;
   }
 
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    color: var(--accent);
-    cursor: pointer;
-  }
 
   .resume-actions {
     display: flex;

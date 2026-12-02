@@ -39,6 +39,14 @@
   let open = $state(false);
   let query = $state("");
   let picker = $state<HTMLElement>();
+  let trigger = $state<HTMLButtonElement>();
+
+  /** Closes the popover and puts focus back where it came from. */
+  function close() {
+    if (!open) return;
+    open = false;
+    trigger?.focus();
+  }
   const places = $derived(
     info.places
       .map((p, i) => ({ ...p, index: i, label: placeName(i, pkg) }))
@@ -63,9 +71,14 @@
   function onWindowClick(event: MouseEvent) {
     if (open && picker && !picker.contains(event.target as Node)) open = false;
   }
+
+  /** Tabbing out of the popover closes it. */
+  function onFocusOut(event: FocusEvent) {
+    if (open && picker && !picker.contains(event.relatedTarget as Node | null)) open = false;
+  }
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={(e) => e.key === "Escape" && (open = false)} />
+<svelte:window onclick={onWindowClick} onkeydown={(e) => e.key === "Escape" && close()} />
 
 <div class="scope small" role="group" aria-label={t("insights.filters")}>
   <label class="field">
@@ -89,14 +102,15 @@
     </label>
   {/if}
 
-  <div class="picker" bind:this={picker}>
+  <div class="picker" bind:this={picker} onfocusout={onFocusOut}>
     <span class="muted">{t("insights.where")}</span>
-    <button class="btn small choose" aria-expanded={open} onclick={() => (open = !open)}>
+    <button class="btn small choose" bind:this={trigger} aria-expanded={open} aria-haspopup="dialog" onclick={() => (open = !open)}>
       <span class="choose-label">{placesLabel}</span> ▾
     </button>
     {#if open}
       <div class="popover card">
-        <input type="search" placeholder={t("setup.filterByName")} bind:value={query} />
+        <!-- svelte-ignore a11y_autofocus -->
+        <input type="search" placeholder={t("setup.filterByName")} bind:value={query} autofocus />
         <div class="list">
           {#each places as place (place.id)}
             <label class="row" class:checked={scope.places.includes(place.id)}>
@@ -207,14 +221,6 @@
     background: var(--accent-soft);
   }
 
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    color: var(--accent);
-    cursor: pointer;
-  }
 
   .reset {
     padding-bottom: 6px;

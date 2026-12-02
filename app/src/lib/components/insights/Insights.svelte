@@ -170,14 +170,6 @@
     justify-content: center;
   }
 
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    color: var(--accent);
-    cursor: pointer;
-  }
 
   .link.muted {
     color: var(--muted);

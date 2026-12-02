@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "target": "claude-project",
+  "modules": [
+    "skill-rust-patterns",
+    "skill-rust-testing",
+    "skill-typescript-patterns",
+    "skill-accessibility",
+    "skill-frontend-a11y",
+    "skill-frontend-design-direction",
+    "skill-git-workflow"
+  ],
+  "options": {
+    "hooks": false
+  }
+}

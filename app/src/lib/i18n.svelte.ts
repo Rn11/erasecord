@@ -27,7 +27,7 @@ export const LANGUAGES: { code: Locale; name: string }[] = [
 const STORAGE_KEY = "erasecord.language";
 
 function isLocale(value: unknown): value is Locale {
-  return typeof value === "string" && value in dictionaries;
+  return typeof value === "string" && Object.hasOwn(dictionaries, value);
 }
 
 /** The first system language EraseCord knows, else English. */
@@ -86,7 +86,10 @@ function pluralForm(locale: Locale, entry: PluralEntry, count: number): string {
 /** The text for `key` in the current language, with `{name}` parameters filled in. */
 export function t(key: Key, params: Record<string, string | number> = {}): string {
   const locale = i18n.locale;
-  const entry: string | PluralEntry = (dictionaries[locale] as Dictionary)[key] ?? (en as Dictionary)[key];
+  const entry: string | PluralEntry | undefined = (dictionaries[locale] as Dictionary)[key] ?? (en as Dictionary)[key];
+  // A key built at runtime (e.g. a new skip reason from the backend) that no
+  // dictionary knows shows as itself instead of breaking the page.
+  if (entry === undefined) return key;
   const text = typeof entry === "string" ? entry : pluralForm(locale, entry, Number(params.count ?? 0));
   return text.replace(/\{(\w+)\}/g, (match, name: string) => {
     if (!(name in params)) return match;
