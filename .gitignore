@@ -4,5 +4,7 @@ node_modules
 /.claude/*
 !/.claude/settings.json
 !/.claude/hooks/
+# ECC project surface (see ecc-install.json)
+!/.claude/skills/
 .DS_Store
 __pycache__/

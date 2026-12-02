@@ -1,0 +1,39 @@
+# EraseCord
+
+Desktop app (Tauri 2 + SvelteKit/Svelte 5) and CLI (Rust) that delete a user's own Discord
+messages and analyse a Discord data package locally. Workspace crates: `crates/core` (all logic),
+`crates/cli`, `app/src-tauri` (thin command layer). Frontend in `app/src`.
+
+## Commands
+
+Run from the repo root unless noted. CI (`.github/workflows/ci.yml`) runs exactly these.
+
+- Frontend deps + build (the Tauri crate embeds `app/build` at compile time, so build this first):
+  `cd app && npm ci && npm run build`
+- Type-check frontend: `cd app && npm run check`
+- Format check: `cargo fmt --all --check`
+- Lint: `cargo clippy --workspace --all-targets -- -D warnings`
+- Tests: `cargo test --workspace`
+- Dev UI without Tauri (mock backend from `app/src/lib/mock.ts`): `cd app && npm run dev`
+- Dev app: `cd app && npm run tauri dev` (`ERASECORD_API_BASE` points it at `tools/fake_discord.py`)
+
+Run the whole CI set locally before pushing; GitHub Actions minutes are scarce.
+
+## Rules
+
+- Translations: every UI string lives in all five locales (`app/src/lib/locales/{en,de,es,sv,uk}.ts`).
+  The `Dictionary` type in `i18n.svelte.ts` fails `npm run check` when a key is missing.
+- The token never reaches the web view after login; all Discord traffic stays in Rust.
+- Never raise the version or touch `CHANGELOG.md` for a release unless asked: the Release workflow
+  tags and publishes whenever `main` carries a version without a tag. Version lives in
+  `Cargo.toml`, `app/package.json` and `app/src-tauri/tauri.conf.json` and must match.
+- Keep Discord pacing conservative (see README "How gentle is it?"); do not lower default delays.
+- Prose in UI, docs and comments: plain language, no emoji in code or comments.
+
+## ECC
+
+Project-level ECC skills are installed into `.claude/skills/` from `ecc-install.json`
+(Rust/TypeScript patterns, testing, accessibility, git workflow; no hook runtime). Reapply with
+`node <ecc-plugin>/scripts/install-apply.js --no-hooks --config ecc-install.json`.
+Review with `/code-review`, Rust with `/rust-review`, UI with the `make-interfaces-feel-better`
+and `frontend-a11y` skills.
