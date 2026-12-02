@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.6.1
+
+- **Faster Insights:** opening a data package with a million messages builds its statistics in under half a
+  second instead of four (all cores are used, and the time zone is asked once per day instead of once per
+  message). Counting a package for the preview is faster too.
+- **Smoother dry runs:** the activity log keeps up when thousands of found messages go through in seconds.
+- **Older than N months or years** no longer reaches a few days too far: 31 March minus one month is
+  28 February, not 3 March, which deleted younger messages.
+- **Encrypted backups:** a list of messages that cannot be decrypted now stops the backup from being finished,
+  instead of being left out of it.
+- Starting two clean-ups in quick succession can no longer let both through; a rejected token no longer leaves
+  the app stuck as busy; a remembered token that is malformed is forgotten instead of failing every start.
+- Custom emoji with the same name and count keep a fixed order in Insights.
+- Interface polish: *Open a backup* is a proper dialog, keyboard focus returns where it was, screen readers are
+  no longer told every tick of the status line, and reduced motion is respected.
+
 ## 0.6.0
 
 - **Your year as a picture:** with one year picked in Insights, *Save … as a picture* saves a card of that year
