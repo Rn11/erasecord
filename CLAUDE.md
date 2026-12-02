@@ -42,7 +42,8 @@ actions, questions to the user, and anything persisted (code, comments, commits,
 ## ECC
 
 Project-level ECC skills are installed into `.claude/skills/` from `ecc-install.json`
-(Rust/TypeScript patterns, testing, accessibility, git workflow; no hook runtime). Reapply with
+(Rust/TypeScript patterns, testing, accessibility, git workflow; no hook runtime). `.claude/settings.json`
+turns off the global `ecc@ecc` and `ecc@ecc-kore` plugins so only this selection applies. Reapply with
 `node <ecc-plugin>/scripts/install-apply.js --no-hooks --config ecc-install.json`.
 Review with `/code-review`, Rust with `/rust-review`, UI with the `make-interfaces-feel-better`
 and `frontend-a11y` skills.
