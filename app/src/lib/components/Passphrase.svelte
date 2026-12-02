@@ -195,14 +195,6 @@
     flex: 1;
   }
 
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    color: var(--accent);
-    cursor: pointer;
-  }
 
   .meter {
     height: 6px;

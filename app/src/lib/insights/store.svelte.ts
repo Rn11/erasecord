@@ -2,6 +2,7 @@
 // cached per question: going back to a section or a range is instant.
 
 import { api } from "$lib/api";
+import { errorMessage } from "$lib/errors";
 import type { PackageSummary } from "$lib/types";
 import { emptyScope, type Info, type Scope, type Section } from "./types";
 
@@ -31,10 +32,13 @@ export function resetInsights() {
 export async function loadInfo() {
   if (insights.info) return;
   insights.infoError = null;
+  // Another package may be opened while this one is still being asked.
+  const generation = insights.generation;
   try {
-    insights.info = await api.insightsInfo();
+    const info = await api.insightsInfo();
+    if (insights.generation === generation) insights.info = info;
   } catch (err) {
-    insights.infoError = (err as { message?: string })?.message ?? String(err);
+    if (insights.generation === generation) insights.infoError = errorMessage(err);
   }
 }
 

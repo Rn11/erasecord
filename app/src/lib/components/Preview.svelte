@@ -1,7 +1,7 @@
 <script lang="ts">
   import { checksLocally, describePlaces, filterLines, formatDuration, targetLabel } from "$lib/format";
   import { num, t } from "$lib/i18n.svelte";
-  import { allCounted, allRead, countOf, deleteTimeMs, readProgress, totalOf, type ScanState } from "$lib/scan";
+  import { allCounted, allRead, countOf, deleteTimeMs, readProgress, sanitizeOptions, totalOf, type ScanState } from "$lib/scan";
   import type { Filter, JobOptions } from "$lib/types";
   import Avatar from "./Avatar.svelte";
   import ConfirmDelete from "./ConfirmDelete.svelte";
@@ -48,8 +48,10 @@
   // would keep.
   const upTo = $derived(!read && (checksLocally(filter) || filter.skip_pinned));
   const unreadPages = $derived(Math.ceil(Math.max(0, progress.of - progress.read) / 25));
-  const readLeftMs = $derived(unreadPages * (options.search_delay_ms + 600));
-  const deleteMs = $derived(deleteTimeMs(total, options, read ? 0 : unreadPages));
+  // The estimate uses the pauses the run will use, not an emptied field.
+  const pauses = $derived(sanitizeOptions($state.snapshot(options)));
+  const readLeftMs = $derived(unreadPages * (pauses.search_delay_ms + 600));
+  const deleteMs = $derived(deleteTimeMs(total, pauses, read ? 0 : unreadPages));
   const title = $derived.by(() => {
     if (!counted) return t("preview.counting");
     if (scan.running) return t("preview.reading");
@@ -76,7 +78,7 @@
     {#each scan.targets as target (target.id)}
       {@const p = scan.places[target.id]}
       <div class="row" role="row">
-        <Avatar name={target.name} url={target.icon_url} size={24} />
+        <span role="cell" class="pic"><Avatar name={target.name} url={target.icon_url} size={24} /></span>
         <span class="name" role="cell">
           {targetLabel(target)}
           {#if p && !p.complete && !p.error && (p.total ?? 0) > 0}
@@ -208,6 +210,11 @@
     border-bottom: none;
   }
 
+  .pic {
+    display: flex;
+    flex: none;
+  }
+
   .name {
     flex: 1;
     min-width: 0;
@@ -277,14 +284,6 @@
     margin: 0;
   }
 
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    color: var(--accent);
-    cursor: pointer;
-  }
 
   footer {
     display: flex;

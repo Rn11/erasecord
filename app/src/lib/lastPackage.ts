@@ -14,7 +14,13 @@ const KEY = "erasecord.lastPackage";
 export function loadLastPackage(): LastPackage | null {
   try {
     const value = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return value && typeof value.path === "string" && typeof value.name === "string" ? value : null;
+    return value &&
+      typeof value.path === "string" &&
+      typeof value.name === "string" &&
+      Number.isFinite(value.messages) &&
+      Number.isFinite(value.at)
+      ? value
+      : null;
   } catch {
     return null;
   }

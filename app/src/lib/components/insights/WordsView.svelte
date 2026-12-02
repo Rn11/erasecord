@@ -139,7 +139,7 @@
                 ])}
               onpointerleave={hideTip}
             >
-              {#if e.id && !broken.has(e.id)}
+              {#if e.id && /^\d+$/.test(e.id) && !broken.has(e.id)}
                 <img
                   onerror={() => broken.add(e.id ?? "")}
                   src="https://cdn.discordapp.com/emojis/{e.id}.{e.animated ? 'gif' : 'webp'}?size=48"

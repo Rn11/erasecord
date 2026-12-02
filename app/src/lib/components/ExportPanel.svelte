@@ -82,7 +82,7 @@
   {#if result && "error" in result}
     <p class="callout error">{result.error}</p>
   {:else if result}
-    <p class="callout info">{t("progress.saved", { count: num(result.rows), path: result.path })}</p>
+    <p class="callout info">{t("progress.saved", { count: result.rows, path: result.path })}</p>
   {/if}
   <div class="actions">
     <button class="btn small ghost" onclick={onClose}>{result && !("error" in result) ? t("common.close") : t("common.cancel")}</button>

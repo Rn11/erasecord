@@ -34,7 +34,8 @@
 </script>
 
 {#if busy}
-  <p class="status small" role="status" aria-live="polite" class:waiting={left !== null && !paused}>
+  <!-- A countdown that changes every second is not announced every second. -->
+  <p class="status small" role="status" aria-live={left !== null ? "off" : "polite"} class:waiting={left !== null && !paused}>
     {#if !paused}<span class="dot" aria-hidden="true"></span>{/if}
     <span>{text}</span>
   </p>
@@ -48,6 +49,7 @@
     gap: 8px;
     color: var(--muted);
     min-height: 1.4em;
+    font-variant-numeric: tabular-nums;
   }
 
   .waiting {

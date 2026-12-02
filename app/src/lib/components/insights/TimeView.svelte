@@ -131,14 +131,13 @@
         <span>{t("stats.week")}</span>
         <span class="muted small">{t("stats.timeZone")}</span>
       </figcaption>
-      <div class="heatmap" role="table" aria-label={t("stats.week")}>
+      <div class="heatmap" role="group" aria-label={t("stats.week")}>
         {#each data.week_hours as row, d (d)}
-          <div class="weekday small muted" role="rowheader">{names[d]}</div>
+          <div class="weekday small muted">{names[d]}</div>
           {#each row as value, h (h)}
             <div
               class="cell level-{level(value)}"
-              role="cell"
-              tabindex="-1"
+              role="img"
               aria-label="{longNames[d]} {hourLabel(h)}: {t('count.message', { count: value })}"
               onpointermove={(e) =>
                 showTip(e, t("stats.hourRange", { day: longNames[d], from: hourLabel(h), to: hourLabel((h + 1) % 24) }), [

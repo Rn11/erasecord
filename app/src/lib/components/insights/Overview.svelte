@@ -180,12 +180,15 @@
           <span>{t("insights.perYear")}</span>
           <span class="muted small">{t("insights.clickYear")}</span>
         </figcaption>
-        <div class="years" role="table">
+        <div class="years">
           {#each o.years as year (year.year)}
             <button
               class="year"
-              role="row"
-              onclick={() => Object.assign(scope, { from: `${year.year}-01-01`, to: `${year.year}-12-31` })}
+              onclick={() => {
+                // The row disappears with the narrower scope; the tip must not stay.
+                hideTip();
+                Object.assign(scope, { from: `${year.year}-01-01`, to: `${year.year}-12-31` });
+              }}
               onpointermove={(e) =>
                 showTip(e, String(year.year), [
                   { label: t("stats.messages"), value: num(year.messages) },
@@ -194,12 +197,12 @@
                 ])}
               onpointerleave={hideTip}
             >
-              <span class="year-label num" role="rowheader">{year.year}</span>
-              <span class="track" role="cell">
+              <span class="year-label num">{year.year}</span>
+              <span class="track">
                 <span class="bar" style:width="{(year.messages / maxYear) * 100}%"></span>
                 <span class="bar-value num">{num(year.messages)}</span>
               </span>
-              <span class="top muted" role="cell">
+              <span class="top muted">
                 {#if year.top_place !== null}{t("insights.mostIn", { name: placeName(year.top_place, pkg) })}{/if}
               </span>
             </button>

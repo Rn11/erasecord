@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { api } from "$lib/api";
@@ -15,6 +16,24 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let result = $state<Opened | null>(null);
+  let dialog: HTMLDialogElement | undefined = $state();
+
+  // A native modal: it traps focus, returns it on close and handles Escape.
+  onMount(() => dialog?.showModal());
+
+  function onCancel(event: Event) {
+    // Escape must not abandon an unpack that is still running.
+    if (busy) event.preventDefault();
+  }
+
+  /** A click on the backdrop closes the dialog; the dialog's own padding does not. */
+  function onBackdropClick(event: MouseEvent) {
+    if (busy || !dialog || event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    const inside =
+      event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (!inside) dialog.close();
+  }
 
   async function pick(kind: "file" | "folder" | "pass" | "into") {
     try {
@@ -51,10 +70,7 @@
   }
 </script>
 
-<svelte:window onkeydown={(e) => e.key === "Escape" && !busy && onClose()} />
-
-<div class="backdrop" role="presentation" onclick={(e) => e.target === e.currentTarget && !busy && onClose()}>
-  <div class="card dialog" role="dialog" aria-modal="true" aria-labelledby="open-title">
+<dialog bind:this={dialog} class="card dialog" aria-labelledby="open-title" oncancel={onCancel} onclose={onClose} onclick={onBackdropClick}>
   <form onsubmit={unpack}>
     <h2 id="open-title">{t("open.title")}</h2>
     <p class="muted small">{t("open.intro")}</p>
@@ -94,30 +110,28 @@
     {/if}
 
     <div class="actions">
-      <button type="button" class="btn ghost" onclick={onClose} disabled={busy}>{t("common.close")}</button>
+      <button type="button" class="btn ghost" onclick={() => dialog?.close()} disabled={busy}>{t("common.close")}</button>
       <button type="submit" class="btn primary" disabled={busy || !source || !into || (!passphrase && !passFile)}>
         {#if busy}<span class="spinner"></span> {t("open.opening")}{:else}{t("open.unpack")}{/if}
       </button>
     </div>
   </form>
-  </div>
-</div>
+</dialog>
 
 <style>
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    background: rgb(0 0 0 / 0.35);
+  .dialog {
+    width: min(520px, calc(100% - 32px));
+    /* WebKitGTK would otherwise stretch the modal to the full window height. */
+    height: fit-content;
+    max-height: calc(100vh - 32px);
+    padding: 22px;
+    color: var(--text);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
   }
 
-  .dialog {
-    width: min(520px, 100%);
-    padding: 22px;
-    box-shadow: var(--shadow);
+  .dialog::backdrop {
+    background: rgb(0 0 0 / 0.35);
   }
 
   form {
@@ -155,14 +169,6 @@
     white-space: nowrap;
   }
 
-  .link {
-    background: none;
-    border: none;
-    padding: 0;
-    font: inherit;
-    color: var(--accent);
-    cursor: pointer;
-  }
 
   .actions {
     display: flex;

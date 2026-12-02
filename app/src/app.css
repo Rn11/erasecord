@@ -89,6 +89,7 @@ h2,
 h3 {
   margin: 0;
   line-height: 1.25;
+  text-wrap: balance;
 }
 
 h2 {
@@ -121,10 +122,18 @@ a {
   font-weight: 550;
   cursor: pointer;
   white-space: nowrap;
+  min-height: 34px;
+  transition-property: background-color, border-color, color, transform, box-shadow;
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
 }
 
 .btn:hover:not(:disabled) {
   background: var(--panel-2);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn.primary {
@@ -160,9 +169,31 @@ a {
 .btn.small {
   padding: 4px 10px;
   font-size: 13px;
+  min-height: 28px;
 }
 
 .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* A button that looks like a link: inline actions next to text. */
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  border-radius: 3px;
+  text-underline-offset: 2px;
+}
+
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.link:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -180,6 +211,16 @@ select {
   background: var(--panel);
   color: var(--text);
   min-width: 0;
+  transition: border-color 120ms ease-out;
+}
+
+input[type="text"]:hover,
+input[type="password"]:hover,
+input[type="number"]:hover,
+input[type="date"]:hover,
+input[type="search"]:hover,
+select:hover {
+  border-color: color-mix(in srgb, var(--border) 60%, var(--muted));
 }
 
 input[type="checkbox"],
@@ -215,6 +256,7 @@ input[type="radio"] {
   padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid transparent;
+  text-wrap: pretty;
 }
 
 .callout.warn {
@@ -251,4 +293,15 @@ input[type="radio"] {
 
 .num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Keep motion to a minimum for people who asked their system for that. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -9,7 +9,8 @@
 </script>
 
 {#if tip.visible}
-  <div class="tooltip small" style:left="{left}px" style:top="{top}px" role="status" bind:clientWidth={width} bind:clientHeight={height}>
+  <!-- Pointer-only; the charts carry the same figures in their labels. -->
+  <div class="tooltip small" style:left="{left}px" style:top="{top}px" aria-hidden="true" bind:clientWidth={width} bind:clientHeight={height}>
     <strong>{tip.title}</strong>
     {#each tip.lines as line, i (i)}
       <span class="line">

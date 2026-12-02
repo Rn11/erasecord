@@ -207,7 +207,7 @@ export function applyEvent(run: RunState, event: JobEvent) {
       // The target that was interrupted reported "finished" as well.
       if (event.cancelled || event.error) {
         const current = run.targets.find((t) => t.target.id === run.currentId);
-        if (current && current.status !== "failed") current.status = "stopped";
+        if (current && current.status === "running") current.status = "stopped";
       }
       for (const t of run.targets) if (t.status === "running") t.status = "done";
       log(
