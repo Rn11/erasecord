@@ -1,4 +1,8 @@
 {
+  "enabledPlugins": {
+    "ecc@ecc": false,
+    "ecc@ecc-kore": false
+  },
   "hooks": {
     "SessionStart": [
       {
