@@ -41,9 +41,17 @@ actions, questions to the user, and anything persisted (code, comments, commits,
 
 ## ECC
 
-Project-level ECC skills are installed into `.claude/skills/` from `ecc-install.json`
-(Rust/TypeScript patterns, testing, accessibility, git workflow; no hook runtime). `.claude/settings.json`
-turns off the global `ecc@ecc` and `ecc@ecc-kore` plugins so only this selection applies. Reapply with
-`node <ecc-plugin>/scripts/install-apply.js --no-hooks --config ecc-install.json`.
-Review with `/code-review`, Rust with `/rust-review`, UI with the `make-interfaces-feel-better`
-and `frontend-a11y` skills.
+ECC is configured for this repo only, inside `.claude/`, so it works the same on every machine and in
+the cloud and does not depend on or change any global Claude Code setup.
+
+- Skills in `.claude/skills/`, installed from `ecc-install.json` (Rust/TypeScript patterns, testing,
+  accessibility, git workflow). Reapply with
+  `node <ecc-plugin>/scripts/install-apply.js --no-hooks --config ecc-install.json`.
+- Agents in `.claude/agents/` (`rust-reviewer`, `rust-build-resolver`, `typescript-reviewer`,
+  `security-reviewer`) and commands in `.claude/commands/` (`/rust-review`, `/rust-build`,
+  `/rust-test`), copied unchanged from ECC 2.2.3 (`agents/`, `commands/`).
+- No ECC hook runtime. `.claude/settings.json` turns off the `ecc@ecc` and `ecc@ecc-kore` plugins
+  for this repo, so a plugin enabled globally on a machine adds no other skills or hooks here.
+
+Review with `/code-review`, Rust with `/rust-review`, UI with the `frontend-a11y` and
+`frontend-design-direction` skills.
