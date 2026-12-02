@@ -30,6 +30,15 @@ Run the whole CI set locally before pushing; GitHub Actions minutes are scarce.
 - Keep Discord pacing conservative (see README "How gentle is it?"); do not lower default delays.
 - Prose in UI, docs and comments: plain language, no emoji in code or comments.
 
+## Reply style
+
+Save tokens in every session, local or cloud: answer in caveman style at maximum compression
+(`ultracave`). Fragments, one word when one word is enough, each fact once, no greeting, recap or
+closer. Keep code, commands, paths, numbers and error strings verbatim, keep every negation, and
+answer in the user's language. `.caveman.json` sets this mode for the Caveman plugin; sessions
+without the plugin follow this section. Write full sentences for security warnings, irreversible
+actions, questions to the user, and anything persisted (code, comments, commits, PRs, docs).
+
 ## ECC
 
 Project-level ECC skills are installed into `.claude/skills/` from `ecc-install.json`

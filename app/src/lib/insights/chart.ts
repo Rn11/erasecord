@@ -1,6 +1,7 @@
 // Small helpers shared by the Insights charts.
 
 import { i18n } from "$lib/i18n.svelte";
+import { dateTimeFormat, numberFormat } from "$lib/intl";
 
 export const SERIES_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--series-${n})`);
 export const OTHER_COLOR = "var(--series-other)";
@@ -23,11 +24,11 @@ export function columnPath(x: number, width: number, top: number, base: number, 
 }
 
 export function compact(value: number): string {
-  return new Intl.NumberFormat(i18n.locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);
+  return numberFormat(i18n.locale, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 }
 
 export function percent(value: number): string {
-  return new Intl.NumberFormat(i18n.locale, { style: "percent", maximumFractionDigits: 1 }).format(value);
+  return numberFormat(i18n.locale, { style: "percent", maximumFractionDigits: 1 }).format(value);
 }
 
 /** A local date from `YYYY-MM-DD` (or `YYYY-MM`). */
@@ -38,7 +39,7 @@ export function localDate(key: string): Date {
 
 export function formatDate(value: Date | string, options: Intl.DateTimeFormatOptions = { dateStyle: "medium" }) {
   const date = typeof value === "string" ? (value.length <= 10 ? localDate(value) : new Date(value)) : value;
-  return new Intl.DateTimeFormat(i18n.locale, options).format(date);
+  return dateTimeFormat(i18n.locale, options).format(date);
 }
 
 export function monthName(key: string, style: "long" | "short" = "long"): string {

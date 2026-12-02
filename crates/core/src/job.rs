@@ -20,7 +20,8 @@ pub use crate::filter::Filter;
 use crate::filter::{Has, Matcher};
 use crate::models::Message;
 use crate::pace::Pace;
-use crate::package::Package;
+use crate::package::{Package, PackageMessage};
+use crate::parallel::map_chunks;
 use crate::resume::Checkpoint;
 use crate::scan::MessageCache;
 use crate::search::SearchQuery;
@@ -384,26 +385,33 @@ pub fn preview_package(
     filter: &Filter,
 ) -> Result<Vec<PreviewEntry>> {
     let matcher = filter.compile_for_package()?;
+    // Every message in the time range, with the target it counts for.
+    let work: Vec<(usize, Snowflake, &PackageMessage)> = targets
+        .iter()
+        .enumerate()
+        .flat_map(|(index, target)| {
+            package.channels_of(target).flat_map(move |channel| {
+                channel.messages.iter().map(move |m| (index, channel.id, m))
+            })
+        })
+        .filter(|(_, _, m)| filter.contains(m.id))
+        .collect();
+    let parts = map_chunks(&work, |part| {
+        let mut counts = vec![0u64; targets.len()];
+        for &(index, channel, m) in part {
+            if matcher.matches(&m.to_message(channel, me)) {
+                counts[index] += 1;
+            }
+        }
+        counts
+    });
     Ok(targets
         .iter()
-        .map(|target| {
-            let count = package
-                .channels_of(target)
-                .map(|channel| {
-                    channel
-                        .messages
-                        .iter()
-                        .filter(|m| {
-                            filter.contains(m.id) && matcher.matches(&m.to_message(channel.id, me))
-                        })
-                        .count() as u64
-                })
-                .sum();
-            PreviewEntry {
-                target: target.clone(),
-                count: Some(count),
-                error: None,
-            }
+        .enumerate()
+        .map(|(index, target)| PreviewEntry {
+            target: target.clone(),
+            count: Some(parts.iter().map(|counts| counts[index]).sum()),
+            error: None,
         })
         .collect())
 }
@@ -501,15 +509,7 @@ async fn run_from(
     };
     let matcher = match compiled {
         Ok(matcher) => matcher,
-        Err(err) => {
-            let summary = Summary {
-                stats: Stats::default(),
-                cancelled: false,
-                error: Some(err.to_string()),
-            };
-            let _ = events.send(Event::Finished(summary.clone()));
-            return summary;
-        }
+        Err(err) => return refuse(&events, err.to_string()),
     };
     let pace = Arc::new(Pace::new(options.delete_delay_ms, options.search_delay_ms));
     let expanded;
@@ -528,15 +528,7 @@ async fn run_from(
         .transpose()
     {
         Ok(vault) => vault,
-        Err(err) => {
-            let summary = Summary {
-                stats: Stats::default(),
-                cancelled: false,
-                error: Some(format!("cannot write the encrypted backup: {err}")),
-            };
-            let _ = events.send(Event::Finished(summary.clone()));
-            return summary;
-        }
+        Err(err) => return refuse(&events, format!("cannot write the encrypted backup: {err}")),
     };
     let plain_dir = if vault.is_some() {
         None
@@ -545,15 +537,7 @@ async fn run_from(
     };
     let mut backup = match plain_dir.map(Backup::new).transpose() {
         Ok(backup) => backup,
-        Err(err) => {
-            let summary = Summary {
-                stats: Stats::default(),
-                cancelled: false,
-                error: Some(format!("cannot use the backup folder: {err}")),
-            };
-            let _ = events.send(Event::Finished(summary.clone()));
-            return summary;
-        }
+        Err(err) => return refuse(&events, format!("cannot use the backup folder: {err}")),
     };
     if let Some(vault) = &mut vault {
         vault.set_pace(pace.clone());
@@ -694,6 +678,17 @@ async fn run_from(
     summary
 }
 
+/// Ends a run that cannot even start, with the reason.
+fn refuse(events: &mpsc::UnboundedSender<Event>, error: String) -> Summary {
+    let summary = Summary {
+        stats: Stats::default(),
+        cancelled: false,
+        error: Some(error),
+    };
+    let _ = events.send(Event::Finished(summary.clone()));
+    summary
+}
+
 struct Job<'a> {
     client: &'a Client,
     me: Snowflake,
@@ -762,12 +757,8 @@ impl Job<'_> {
     /// The run stops: what is backed up stays backed up, and its messages
     /// are not deleted.
     fn abandon_pending(&self) {
-        if let Some(vault) = self.vault {
-            self.pending.lock().unwrap().clear();
-            if let Err(err) = vault.commit() {
-                tracing::warn!(%err, "could not seal the backup part");
-            }
-        }
+        self.pending.lock().unwrap().clear();
+        self.seal_part();
     }
 
     /// Pages through the search results from newest to oldest, moving the
@@ -782,13 +773,13 @@ impl Job<'_> {
             ..self.query.clone()
         };
         // Messages found while counting (or in a dry run) need no searching.
-        let known = if self.resume().is_none() {
+        let mut known = if self.resume().is_none() {
             self.cache.and_then(|cache| cache.lookup(target, &base))
         } else {
             None
         };
         let mut read_on = None;
-        if let Some(known) = &known {
+        if let Some(known) = &mut known {
             self.activity(Activity::UsingFound {
                 target_id: target.id,
                 messages: known.messages.len() as u64,
@@ -801,9 +792,9 @@ impl Job<'_> {
                     known.total
                 },
             });
-            for message in &known.messages {
+            for message in std::mem::take(&mut known.messages) {
                 seen.insert(message.id);
-                self.handle(target, message.clone(), stats).await?;
+                self.handle(target, message, stats).await?;
             }
             if !known.complete {
                 read_on = known.cursor;
@@ -926,7 +917,7 @@ impl Job<'_> {
                 Ok((hits, next, _)) => (hits, next),
                 Err(err @ (Error::Unauthorized | Error::Cancelled)) => return Err(err),
                 Err(err) => {
-                    self.commit_others();
+                    self.seal_part();
                     return Err(Error::Incomplete(format!(
                         "could not look for the others' attachments: {err}"
                     )));
@@ -947,25 +938,15 @@ impl Job<'_> {
                 None => break,
             }
         }
-        self.commit_others();
+        self.seal_part();
         Ok(())
     }
 
     async fn save_other(&self, target: &Target, message: Message, stats: &mut Stats) -> Result<()> {
-        self.control.checkpoint().await?;
-        self.activity(Activity::BackingUp {
-            target_id: target.id,
-        });
-        let result = match (self.vault, &self.backup) {
-            (Some(vault), _) => self.control.guard(vault.add(self.client, &message)).await?,
-            (None, Some(backup)) => {
-                self.control
-                    .guard(backup.save(self.client, &message))
-                    .await?
-            }
-            (None, None) => return Ok(()),
-        };
-        match result {
+        if !self.backs_up() {
+            return Ok(());
+        }
+        match self.save_attachments(target, &message).await? {
             Ok(saved) => {
                 stats.saved_from_others += 1;
                 self.emit(Event::SavedFromOthers {
@@ -979,7 +960,7 @@ impl Job<'_> {
                     saved,
                 });
                 if self.vault.is_some_and(EncryptedBackup::part_is_full) {
-                    self.commit_others();
+                    self.seal_part();
                 }
             }
             Err(error) => self.emit(Event::NotSavedFromOthers {
@@ -993,7 +974,7 @@ impl Job<'_> {
 
     /// Seals the open part of the encrypted backup. Nothing waits for it,
     /// so a failure is only logged; the run's end reports on the backup.
-    fn commit_others(&self) {
+    fn seal_part(&self) {
         if let Some(vault) = self.vault {
             if let Err(err) = vault.commit() {
                 tracing::warn!(%err, "could not seal the backup part");
@@ -1103,73 +1084,64 @@ impl Job<'_> {
             self.skipped(target, &message, reason);
             return Ok(());
         }
-        // Encrypted backup: the message waits until its part is sealed.
-        if let Some(vault) = self.vault {
-            if !message.attachments.is_empty() {
-                self.control.checkpoint().await?;
-                self.activity(Activity::BackingUp {
-                    target_id: target.id,
-                });
-                let saved = match self.control.guard(vault.add(self.client, &message)).await? {
-                    Ok(saved) => saved,
-                    Err(error) => {
-                        stats.failed += 1;
-                        self.emit(Event::Failed {
-                            target_id: target.id,
-                            message_id: message.id,
-                            error: format!(
-                                "kept, because its attachments could not be backed up: {error}"
-                            ),
-                        });
-                        return Ok(());
-                    }
-                };
-                if self.options.dry_run {
-                    stats.deleted += 1;
-                    self.deleted(target, &message, true, saved);
+        // Attachments are saved first; without a copy the message stays.
+        let has_files = self.backs_up() && !message.attachments.is_empty();
+        let saved = if has_files {
+            match self.save_attachments(target, &message).await? {
+                Ok(saved) => saved,
+                Err(error) => {
+                    stats.failed += 1;
+                    self.emit(Event::Failed {
+                        target_id: target.id,
+                        message_id: message.id,
+                        error: format!(
+                            "kept, because its attachments could not be backed up: {error}"
+                        ),
+                    });
                     return Ok(());
                 }
-                self.pending.lock().unwrap().push((message, saved));
-                if vault.part_is_full() {
-                    self.flush(target, stats).await?;
-                }
-                return Ok(());
             }
-        }
-        // Attachments are saved first; without a copy the message stays.
-        let saved = match &self.backup {
-            Some(backup) if !message.attachments.is_empty() => {
-                self.control.checkpoint().await?;
-                self.activity(Activity::BackingUp {
-                    target_id: target.id,
-                });
-                match self
-                    .control
-                    .guard(backup.save(self.client, &message))
-                    .await?
-                {
-                    Ok(saved) => saved,
-                    Err(error) => {
-                        stats.failed += 1;
-                        self.emit(Event::Failed {
-                            target_id: target.id,
-                            message_id: message.id,
-                            error: format!(
-                                "kept, because its attachments could not be backed up: {error}"
-                            ),
-                        });
-                        return Ok(());
-                    }
-                }
-            }
-            _ => Vec::new(),
+        } else {
+            Vec::new()
         };
         if self.options.dry_run {
             stats.deleted += 1;
             self.deleted(target, &message, true, saved);
             return Ok(());
         }
+        // Encrypted backup: the message waits until its part is sealed.
+        if let Some(vault) = self.vault.filter(|_| has_files) {
+            self.pending.lock().unwrap().push((message, saved));
+            if vault.part_is_full() {
+                self.flush(target, stats).await?;
+            }
+            return Ok(());
+        }
         self.delete(target, message, saved, stats).await
+    }
+
+    /// Whether attachments are saved before their message is deleted.
+    fn backs_up(&self) -> bool {
+        self.vault.is_some() || self.backup.is_some()
+    }
+
+    /// Saves the attachments of `message` into the backup, encrypted or
+    /// plain, and returns where they went. The inner error says why they
+    /// could not be saved.
+    async fn save_attachments(
+        &self,
+        target: &Target,
+        message: &Message,
+    ) -> Result<std::result::Result<Vec<String>, String>> {
+        self.control.checkpoint().await?;
+        self.activity(Activity::BackingUp {
+            target_id: target.id,
+        });
+        match (self.vault, &self.backup) {
+            (Some(vault), _) => self.control.guard(vault.add(self.client, message)).await,
+            (None, Some(backup)) => self.control.guard(backup.save(self.client, message)).await,
+            (None, None) => Ok(Ok(Vec::new())),
+        }
     }
 
     /// Overwrites (if asked) and deletes a message that passed every check.

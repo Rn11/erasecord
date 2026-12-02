@@ -109,6 +109,12 @@ function log(run: RunState, tone: LogTone, text: string) {
   if (run.log.length > MAX_LOG_LINES) run.log.splice(0, run.log.length - MAX_LOG_LINES);
 }
 
+/** Ends a run that could not be started, or whose start failed. */
+export function failRun(run: RunState, error: string) {
+  run.summary = { stats: run.totals, cancelled: false, error };
+  run.finishedAt = Date.now();
+}
+
 export function applyEvent(run: RunState, event: JobEvent) {
   const progress =
     "target_id" in event ? run.targets.find((t) => t.target.id === event.target_id) : undefined;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatDuration } from "$lib/format";
   import { i18n, num, t, type Key } from "$lib/i18n.svelte";
+  import { dateTimeFormat } from "$lib/intl";
   import type { ScanStats } from "$lib/types";
 
   // What the messages found so far look like: numbers, when they were
@@ -17,9 +18,9 @@
     deleteMs: number | null;
   } = $props();
 
-  const dateFmt = $derived(new Intl.DateTimeFormat(i18n.locale, { year: "numeric", month: "short", day: "numeric" }));
-  const monthFmt = $derived(new Intl.DateTimeFormat(i18n.locale, { year: "numeric", month: "short" }));
-  const dayFmt = $derived(new Intl.DateTimeFormat(i18n.locale, { weekday: "short" }));
+  const dateFmt = $derived(dateTimeFormat(i18n.locale, { year: "numeric", month: "short", day: "numeric" }));
+  const monthFmt = $derived(dateTimeFormat(i18n.locale, { year: "numeric", month: "short" }));
+  const dayFmt = $derived(dateTimeFormat(i18n.locale, { weekday: "short" }));
   const date = (iso: string) => dateFmt.format(new Date(iso));
   const month = (key: string) => monthFmt.format(new Date(`${key}-15T12:00:00`));
 

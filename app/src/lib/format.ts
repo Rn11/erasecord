@@ -1,4 +1,5 @@
 import { i18n, joinAnd, joinOr, num, t, type Key } from "./i18n.svelte";
+import { dateTimeFormat, numberFormat } from "./intl";
 import type { Filter, Has, Notice, SkipReason, Target, User } from "./types";
 
 export type RangeMode = "all" | "older_than" | "between";
@@ -174,12 +175,15 @@ export function describePlaces(servers: number, dms: number): string {
 }
 
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString(i18n.locale, { dateStyle: "medium", timeStyle: "short" });
+  const date = new Date(iso);
+  // Like `toLocaleString`, which does not throw for a date it cannot read.
+  if (Number.isNaN(date.getTime())) return String(date);
+  return dateTimeFormat(i18n.locale, { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 
 export function formatDuration(ms: number): string {
   const unit = (value: number, name: "second" | "minute" | "hour") =>
-    new Intl.NumberFormat(i18n.locale, { style: "unit", unit: name, unitDisplay: "short" }).format(value);
+    numberFormat(i18n.locale, { style: "unit", unit: name, unitDisplay: "short" }).format(value);
   if (!Number.isFinite(ms)) ms = 0;
   const seconds = Math.max(1, Math.round(ms / 1000));
   const minutes = Math.round(ms / 60_000);
@@ -189,7 +193,7 @@ export function formatDuration(ms: number): string {
 }
 
 function seconds(ms: number): string {
-  return new Intl.NumberFormat(i18n.locale, {
+  return numberFormat(i18n.locale, {
     style: "unit",
     unit: "second",
     unitDisplay: "short",

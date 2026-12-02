@@ -1,6 +1,7 @@
 // Translations. The language follows the system unless the user picks one;
 // the choice is remembered in this browser profile only.
 
+import { listFormat, numberFormat } from "./intl";
 import { de } from "./locales/de";
 import { en } from "./locales/en";
 import { es } from "./locales/es";
@@ -99,15 +100,15 @@ export function t(key: Key, params: Record<string, string | number> = {}): strin
 }
 
 export function num(value: number): string {
-  return value.toLocaleString(i18n.locale);
+  return numberFormat(i18n.locale).format(value);
 }
 
 /** "a, b and c" in the current language. */
 export function joinAnd(items: string[]): string {
-  return new Intl.ListFormat(i18n.locale, { type: "conjunction" }).format(items);
+  return listFormat(i18n.locale, { type: "conjunction" }).format(items);
 }
 
 /** "a, b or c" in the current language. */
 export function joinOr(items: string[]): string {
-  return new Intl.ListFormat(i18n.locale, { type: "disjunction" }).format(items);
+  return listFormat(i18n.locale, { type: "disjunction" }).format(items);
 }

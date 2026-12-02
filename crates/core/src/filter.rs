@@ -167,7 +167,7 @@ impl Filter {
         }
         // Discord started in 2015: a range that ends before would search
         // everything for nothing.
-        let discord_began = crate::snowflake::Snowflake(0).created_at();
+        let discord_began = Snowflake(0).created_at();
         if self.before.is_some_and(|before| before <= discord_began) {
             return Err(Error::InvalidFilter(
                 "the time range ends before Discord existed (2015)".into(),
@@ -193,9 +193,7 @@ impl Filter {
             embeds_unknown: false,
         })
     }
-}
 
-impl Filter {
     /// Like [`Filter::compile`], for messages from a data package, which does
     /// not say whether a message has embeds or stickers. A link may show an
     /// image or video embed, so a message with a link is kept when images or
@@ -235,8 +233,7 @@ impl Matcher {
     /// Whether the message passes the text and content conditions. Author,
     /// time range and pinned state are checked elsewhere.
     pub fn matches(&self, message: &Message) -> bool {
-        let text = message.content.to_lowercase();
-        self.words.iter().all(|word| text.contains(word.as_str()))
+        self.contains_words(&message.content)
             && self
                 .pattern
                 .as_ref()
@@ -249,11 +246,26 @@ impl Matcher {
                         && contains_link(&message.content))
             })
     }
+
+    fn contains_words(&self, text: &str) -> bool {
+        // Without words there is nothing to compare, so no lower-case copy
+        // of every message either.
+        if self.words.is_empty() {
+            return true;
+        }
+        let text = text.to_lowercase();
+        self.words.iter().all(|word| text.contains(word.as_str()))
+    }
 }
 
+/// Whether `text` has `http://` or `https://` in it, in any case.
 fn contains_link(text: &str) -> bool {
-    let lower = text.to_ascii_lowercase();
-    lower.contains("http://") || lower.contains("https://")
+    let has = |scheme: &[u8]| {
+        text.as_bytes()
+            .windows(scheme.len())
+            .any(|window| window.eq_ignore_ascii_case(scheme))
+    };
+    has(b"http://") || has(b"https://")
 }
 
 /// "image", "video" or "audio" for an attachment, from its MIME type or,
@@ -419,6 +431,16 @@ mod tests {
             ..Default::default()
         };
         assert!(filter.compile().is_err());
+    }
+
+    #[test]
+    fn links_are_found_in_any_case() {
+        for text in ["http://a", "see HTTPS://A.B", "xHtTp://y", "ü https://ü"] {
+            assert!(contains_link(text), "{text}");
+        }
+        for text in ["", "http:/", "https:", "http//x", "ftp://x", "ｈttp://x"] {
+            assert!(!contains_link(text), "{text}");
+        }
     }
 
     #[test]

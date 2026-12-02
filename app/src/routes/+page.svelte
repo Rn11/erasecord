@@ -24,7 +24,7 @@
   import OpenBackup from "$lib/components/OpenBackup.svelte";
   import { findUpdate, skipVersion } from "$lib/updates";
   import type { Update } from "@tauri-apps/plugin-updater";
-  import { applyEvent, newRun, type RunState } from "$lib/run";
+  import { applyEvent, failRun, newRun, type RunState } from "$lib/run";
   import type {
     Filter,
     Friend,
@@ -223,8 +223,7 @@
         unfinished = from;
         resumeError = message;
       } else if (message && run) {
-        run.summary = { stats: run.totals, cancelled: false, error: message };
-        run.finishedAt = Date.now();
+        failRun(run, message);
       }
     }
   }
@@ -546,10 +545,7 @@
       if (!dryRun && backupPassphrase && passphrase?.mode === "generated") void freshPassphrase();
     } catch (err) {
       const message = fail(err);
-      if (message && run) {
-        run.summary = { stats: run.totals, cancelled: false, error: message };
-        run.finishedAt = Date.now();
-      }
+      if (message && run) failRun(run, message);
     }
   }
 
