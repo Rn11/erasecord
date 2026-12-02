@@ -10,11 +10,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Timelike, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Timelike, Utc};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::localtime::LocalClock;
 use crate::package::{Package, PackageMessage};
+use crate::parallel::map_chunks;
 use crate::snowflake::Snowflake;
 use crate::stopwords::is_stop_word;
 use crate::targets::TargetKind;
@@ -340,33 +342,24 @@ impl Index {
             }
         }
 
-        // Local time and counts per message, on all cores.
-        let channels: Vec<(usize, &crate::package::PackageChannel)> =
-            package.channels.iter().enumerate().collect();
-        let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let chunk = channels.len().div_ceil(workers).max(1);
-        let parts: Vec<Vec<Entry>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = channels
-                .chunks(chunk)
-                .map(|part| {
-                    let place_of = &place_of;
-                    scope.spawn(move || {
-                        let mut entries = Vec::new();
-                        for &(c, channel) in part {
-                            let Some(&place) = place_of.get(&channel.id) else {
-                                continue;
-                            };
-                            for (m, message) in channel.messages.iter().enumerate() {
-                                entries.push(entry(message, tz, place, c, m));
-                            }
-                        }
-                        entries
-                    })
+        // Local time and counts per message, on all cores. The work is
+        // split by messages, not channels: a few channels hold most of them.
+        let messages: Vec<(u32, u32, u32)> = package
+            .channels
+            .iter()
+            .enumerate()
+            .filter_map(|(c, channel)| Some((c, channel, *place_of.get(&channel.id)?)))
+            .flat_map(|(c, channel, place)| {
+                (0..channel.messages.len()).map(move |m| (place, c as u32, m as u32))
+            })
+            .collect();
+        let parts: Vec<Vec<Entry>> = map_chunks(&messages, |part| {
+            let mut clock = LocalClock::new(tz.clone());
+            part.iter()
+                .map(|&(place, c, m)| {
+                    let message = &package.channels[c as usize].messages[m as usize];
+                    entry(message, &mut clock, place, c, m)
                 })
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().expect("indexer"))
                 .collect()
         });
         let mut entries = Vec::with_capacity(package.message_count() as usize);
@@ -611,7 +604,7 @@ impl Index {
         };
         t.months = month_range(months.keys().next(), months.keys().next_back())
             .into_iter()
-            .map(|(y, m)| bucket(format!("{y:04}-{m:02}"), months.get(&(y, m))))
+            .map(|(y, m)| bucket(month_key((y, m)), months.get(&(y, m))))
             .collect();
         if let (Some(&a), Some(&b)) = (weeks.keys().next(), weeks.keys().next_back()) {
             t.weeks = (a..=b)
@@ -635,7 +628,8 @@ impl Index {
             monthly: BTreeMap<(i32, u32), u64>,
         }
         let mut by_place: HashMap<u32, Acc> = HashMap::new();
-        let mut by_channel: HashMap<u32, u64> = HashMap::new();
+        // Channel → its place and its messages.
+        let mut by_channel: HashMap<u32, (u32, u64)> = HashMap::new();
         let mut all_months: Option<((i32, u32), (i32, u32))> = None;
         for e in self.select(scope) {
             let date = date_of(e.day);
@@ -663,7 +657,7 @@ impl Index {
             }
             acc.last = e.id;
             *acc.monthly.entry(month).or_default() += 1;
-            *by_channel.entry(e.channel).or_default() += 1;
+            by_channel.entry(e.channel).or_insert((e.place, 0)).1 += 1;
         }
         let months = all_months
             .map(|(a, b)| month_range(Some(&a), Some(&b)))
@@ -693,12 +687,9 @@ impl Index {
             .collect();
         let mut channels: Vec<ChannelRow> = by_channel
             .into_iter()
-            .filter_map(|(c, messages)| {
+            .filter_map(|(c, (place, messages))| {
                 let channel = &self.package.channels[c as usize];
-                let place = self
-                    .places
-                    .iter()
-                    .position(|p| p.channels.iter().any(|pc| pc.id == channel.id))?;
+                let place = place as usize;
                 servers.contains(&place).then(|| ChannelRow {
                     id: channel.id,
                     name: channel.name.clone(),
@@ -709,10 +700,7 @@ impl Index {
             .collect();
         channels.sort_by_key(|c| (std::cmp::Reverse(c.messages), c.id));
         PlacesReport {
-            months: months
-                .iter()
-                .map(|(y, m)| format!("{y:04}-{m:02}"))
-                .collect(),
+            months: months.iter().copied().map(month_key).collect(),
             places,
             channels,
         }
@@ -721,18 +709,7 @@ impl Index {
     pub fn words(&self, scope: &Scope) -> WordsReport {
         let entries: Vec<&Entry> = self.select(scope).collect();
         // Counting words is the slowest part: split the work.
-        let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let chunk = entries.len().div_ceil(workers).max(1);
-        let parts: Vec<WordCounts> = std::thread::scope(|scope| {
-            let handles: Vec<_> = entries
-                .chunks(chunk)
-                .map(|part| scope.spawn(move || self.count_words(part)))
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().expect("word counter"))
-                .collect()
-        });
+        let parts = map_chunks(&entries, |part| self.count_words(part));
         let mut total = WordCounts::default();
         for part in parts {
             total.merge(part);
@@ -767,7 +744,14 @@ impl Index {
                     }),
             )
             .collect();
-        emoji.sort_by(|a, b| b.count.cmp(&a.count).then(a.emoji.cmp(&b.emoji)));
+        // The ID settles the order of custom emoji that share a name and a
+        // count, so the same question always gets the same answer.
+        emoji.sort_by(|a, b| {
+            b.count
+                .cmp(&a.count)
+                .then_with(|| a.emoji.cmp(&b.emoji))
+                .then_with(|| a.id.cmp(&b.id))
+        });
         emoji.truncate(60);
         report.emoji = emoji;
         let mut mentions: Vec<Mention> = total
@@ -804,7 +788,7 @@ impl Index {
         }
         report.monthly_length = monthly
             .into_iter()
-            .map(|((y, m), (chars, n))| (format!("{y:04}-{m:02}"), chars as f64 / n as f64))
+            .map(|((y, m), (chars, n))| (month_key((y, m)), chars as f64 / n as f64))
             .collect();
         report.longest = longest.map(|e| self.message_ref(e, true));
         report
@@ -854,12 +838,24 @@ impl Index {
                         continue;
                     }
                     lower.clear();
-                    lower.extend(piece.chars().flat_map(char::to_lowercase));
-                    let normalized = lower.replace('’', "'");
-                    if is_stop_word(&normalized) {
+                    lower.extend(piece.chars().flat_map(char::to_lowercase).map(|c| {
+                        if c == '’' {
+                            '\''
+                        } else {
+                            c
+                        }
+                    }));
+                    if is_stop_word(&lower) {
                         continue;
                     }
-                    *counts.words.entry(normalized).or_default() += 1;
+                    // Most words were seen before: look them up without
+                    // making a new string each time.
+                    match counts.words.get_mut(lower.as_str()) {
+                        Some(count) => *count += 1,
+                        None => {
+                            counts.words.insert(lower.clone(), 1);
+                        }
+                    }
                 }
             }
         }
@@ -920,10 +916,7 @@ impl Index {
                     .unwrap_or_else(|| vec![0; FILE_KINDS.len()])
             })
             .collect();
-        report.months = months
-            .iter()
-            .map(|(y, m)| format!("{y:04}-{m:02}"))
-            .collect();
+        report.months = months.iter().copied().map(month_key).collect();
         report
     }
 
@@ -937,29 +930,16 @@ impl Index {
             return result;
         }
         let entries: Vec<&Entry> = self.select(scope).collect();
-        let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let chunk = entries.len().div_ceil(workers).max(1);
-        let found: Vec<&Entry> = std::thread::scope(|s| {
-            let handles: Vec<_> = entries
-                .chunks(chunk)
-                .map(|part| {
-                    let words = &words;
-                    s.spawn(move || {
-                        part.iter()
-                            .copied()
-                            .filter(|e| {
-                                let text = self.message(e).content.to_lowercase();
-                                words.iter().all(|w| text.contains(w.as_str()))
-                            })
-                            .collect::<Vec<_>>()
-                    })
+        let found: Vec<&Entry> = map_chunks(&entries, |part| {
+            part.iter()
+                .copied()
+                .filter(|e| {
+                    let text = self.message(e).content.to_lowercase();
+                    words.iter().all(|w| text.contains(w.as_str()))
                 })
-                .collect();
-            handles
-                .into_iter()
-                .flat_map(|h| h.join().expect("search"))
-                .collect()
-        });
+                .collect::<Vec<_>>()
+        })
+        .concat();
         result.total = found.len() as u64;
         let mut places: HashMap<usize, u64> = HashMap::new();
         for e in &found {
@@ -1017,12 +997,12 @@ fn top<K: Into<String>>(counts: HashMap<K, u64>, n: usize) -> Vec<Count> {
 
 fn entry<Tz: TimeZone>(
     message: &PackageMessage,
-    tz: &Tz,
+    clock: &mut LocalClock<Tz>,
     place: u32,
-    channel: usize,
-    index: usize,
+    channel: u32,
+    index: u32,
 ) -> Entry {
-    let local = message.id.created_at().with_timezone(tz).naive_local();
+    let local = clock.local(message.id.created_at());
     let text = message.content.as_str();
     Entry {
         id: message.id,
@@ -1030,8 +1010,8 @@ fn entry<Tz: TimeZone>(
         hour: local.hour() as u8,
         weekday: local.weekday().num_days_from_monday() as u8,
         place,
-        channel: channel as u32,
-        message: index as u32,
+        channel,
+        message: index,
         chars: text.chars().count() as u32,
         words: text.split_whitespace().count() as u32,
         attachments: message.attachments.len().min(u16::MAX as usize) as u16,
@@ -1042,6 +1022,11 @@ fn entry<Tz: TimeZone>(
 
 fn date_of(day: i32) -> NaiveDate {
     NaiveDate::from_num_days_from_ce_opt(day).unwrap_or_default()
+}
+
+/// `YYYY-MM`, the way months are named in every report.
+pub(crate) fn month_key((year, month): (i32, u32)) -> String {
+    format!("{year:04}-{month:02}")
 }
 
 fn month_range(first: Option<&(i32, u32)>, last: Option<&(i32, u32)>) -> Vec<(i32, u32)> {
@@ -1110,21 +1095,6 @@ fn file_kind(ext: &str) -> &'static str {
         | "pptx" | "json" | "log" => "document",
         "zip" | "rar" | "7z" | "tar" | "gz" | "xz" => "archive",
         _ => "other",
-    }
-}
-
-/// Days since the start of the Discord epoch, for tests and the CLI.
-pub fn local_now<Tz: TimeZone>(tz: &Tz) -> NaiveDate {
-    Utc::now().with_timezone(tz).date_naive()
-}
-
-/// The last `days` days up to today, as a scope.
-pub fn last_days<Tz: TimeZone>(tz: &Tz, days: i64) -> Scope {
-    let today = local_now(tz);
-    Scope {
-        from: Some(today - Duration::days(days - 1)),
-        to: Some(today),
-        ..Scope::default()
     }
 }
 

@@ -20,9 +20,13 @@ use serde::Serialize;
 use crate::client::{Client, Notice};
 use crate::error::{Error, Result};
 use crate::filter::{Filter, Has, Matcher};
+use crate::insights::month_key;
 use crate::job::{Activity, JobControl, JobOptions};
+use crate::localtime::LocalClock;
 use crate::models::Message;
 use crate::pace::Pace;
+use crate::package::{Package, PackageMessage};
+use crate::parallel::map_chunks;
 use crate::search::{Scope, SearchQuery};
 use crate::snowflake::Snowflake;
 use crate::stopwords::is_stop_word;
@@ -301,6 +305,7 @@ pub(crate) struct StatsBuilder {
     week: [[u32; 24]; 7],
     words: HashMap<String, u64>,
     emoji: HashMap<String, u64>,
+    clock: LocalClock<Local>,
 }
 
 impl StatsBuilder {
@@ -320,12 +325,12 @@ impl StatsBuilder {
         let sent = message.id.created_at();
         s.first = Some(s.first.map_or(sent, |f| f.min(sent)));
         s.last = Some(s.last.map_or(sent, |l| l.max(sent)));
-        let local = sent.with_timezone(&Local);
+        let local = self.clock.local(sent);
         *self
             .months
             .entry((local.year(), local.month()))
             .or_default() += 1;
-        *self.days.entry(local.date_naive()).or_default() += 1;
+        *self.days.entry(local.date()).or_default() += 1;
         self.week[local.weekday().num_days_from_monday() as usize][local.hour() as usize] += 1;
         for token in message.content.split_whitespace() {
             if token.contains("://") || token.starts_with('<') {
@@ -347,7 +352,13 @@ impl StatsBuilder {
                 && !word.chars().all(|c| c.is_ascii_digit())
                 && !is_stop_word(word)
             {
-                *self.words.entry(word.to_owned()).or_default() += 1;
+                // Most words were seen before: no new string for those.
+                match self.words.get_mut(word) {
+                    Some(count) => *count += 1,
+                    None => {
+                        self.words.insert(word.to_owned(), 1);
+                    }
+                }
             }
         }
     }
@@ -397,7 +408,7 @@ impl StatsBuilder {
         stats.months = self
             .months
             .iter()
-            .map(|((y, m), n)| (format!("{y:04}-{m:02}"), *n))
+            .map(|(month, n)| (month_key(*month), *n))
             .collect();
         stats.week = self.week.iter().map(|row| row.to_vec()).collect();
         stats.top_words = top(&self.words, 24);
@@ -605,41 +616,27 @@ pub async fn scan(
 /// Statistics about the messages of a data package that match `filter`,
 /// counted on all cores.
 pub fn package_stats(
-    package: &crate::package::Package,
+    package: &Package,
     me: Snowflake,
     targets: &[Target],
     filter: &Filter,
 ) -> Result<ScanStats> {
     let matcher = filter.compile_for_package()?;
-    let work: Vec<(Snowflake, &crate::package::PackageMessage)> = targets
+    let work: Vec<(Snowflake, &PackageMessage)> = targets
         .iter()
         .flat_map(|target| package.channels_of(target))
         .flat_map(|channel| channel.messages.iter().map(move |m| (channel.id, m)))
         .filter(|(_, m)| filter.contains(m.id))
         .collect();
-    let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let chunk = work.len().div_ceil(workers).max(1);
-    let parts: Vec<StatsBuilder> = std::thread::scope(|scope| {
-        let handles: Vec<_> = work
-            .chunks(chunk)
-            .map(|part| {
-                let matcher = &matcher;
-                scope.spawn(move || {
-                    let mut builder = StatsBuilder::default();
-                    for (channel, m) in part {
-                        let message = m.to_message(*channel, me);
-                        if matcher.matches(&message) {
-                            builder.add(&message);
-                        }
-                    }
-                    builder
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .map(|h| h.join().expect("statistics worker"))
-            .collect()
+    let parts = map_chunks(&work, |part| {
+        let mut builder = StatsBuilder::default();
+        for (channel, m) in part {
+            let message = m.to_message(*channel, me);
+            if matcher.matches(&message) {
+                builder.add(&message);
+            }
+        }
+        builder
     });
     let mut total = StatsBuilder::default();
     for part in parts {

@@ -9,10 +9,11 @@ use erasecord_core::insights::{
 };
 use erasecord_core::job::{self, Event, Filter, JobControl, JobOptions, PreviewEntry, Stats};
 use erasecord_core::scan::{self, ScanEvent, ScanStats};
+use erasecord_core::vault::ExportFile;
 use erasecord_core::vault::{self, EncryptedBackupSettings, KeySlot, SecretString};
 use erasecord_core::{
-    Client, ClientConfig, Error, ExportFormat, ExportWriter, Friend, GuildChannel, Package,
-    PackageTarget, SavedRun, Snowflake, Target, TargetKind, User,
+    Client, ClientConfig, Error, ExportFormat, Friend, GuildChannel, Package, PackageTarget,
+    SavedRun, Snowflake, Target, TargetKind, User,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -87,6 +88,15 @@ impl From<Error> for CommandError {
 }
 
 type CommandResult<T> = Result<T, CommandError>;
+
+/// Runs work that may block (files, key derivation) off the async threads.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> CommandResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|err| CommandError::other(err.to_string()))
+}
 
 fn client_config() -> ClientConfig {
     #[allow(unused_mut)]
@@ -172,9 +182,9 @@ pub async fn logout(state: State<'_, AppState>) -> CommandResult<()> {
     Ok(())
 }
 
-#[tauri::command]
 /// The servers and DMs; from memory if asked for recently, unless
 /// `refresh`.
+#[tauri::command]
 pub async fn list_targets(
     state: State<'_, AppState>,
     refresh: Option<bool>,
@@ -374,28 +384,7 @@ pub struct ExportSettings {
 /// The export of a running clean-up, plain or encrypted.
 pub struct RunExport {
     path: PathBuf,
-    writer: RunWriter,
-}
-
-enum RunWriter {
-    Plain(ExportWriter<std::io::BufWriter<std::fs::File>>),
-    Encrypted(ExportWriter<vault::StreamWriter<std::io::BufWriter<std::fs::File>>>),
-}
-
-impl RunExport {
-    fn observe(&mut self, event: &Event) -> std::io::Result<()> {
-        match &mut self.writer {
-            RunWriter::Plain(w) => w.observe(event),
-            RunWriter::Encrypted(w) => w.observe(event),
-        }
-    }
-
-    fn finish(self) -> std::io::Result<()> {
-        match self.writer {
-            RunWriter::Plain(w) => w.finish().map(drop),
-            RunWriter::Encrypted(w) => w.finish()?.finish().map(drop),
-        }
-    }
+    file: ExportFile,
 }
 
 /// Creates the export file before anything is deleted, so a folder that
@@ -409,7 +398,7 @@ async fn open_export(
     let Some(settings) = settings else {
         return Ok(None);
     };
-    tauri::async_runtime::spawn_blocking(move || -> std::io::Result<RunExport> {
+    blocking(move || -> std::io::Result<RunExport> {
         std::fs::create_dir_all(&settings.dir)?;
         let ext = match settings.format {
             ExportFormat::Csv => "csv",
@@ -441,18 +430,10 @@ async fn open_export(
                     .map(|file| (path, file))
             })
             .ok_or_else(|| std::io::Error::other("no free file name"))?;
-        let file = std::io::BufWriter::new(file);
-        let writer = match passphrase {
-            None => RunWriter::Plain(ExportWriter::new(file, settings.format)?),
-            Some(passphrase) => RunWriter::Encrypted(ExportWriter::new(
-                vault::encrypt(&passphrase, file)?,
-                settings.format,
-            )?),
-        };
-        Ok(RunExport { path, writer })
+        let file = ExportFile::new(file, settings.format, passphrase.as_ref())?;
+        Ok(RunExport { path, file })
     })
-    .await
-    .map_err(|err| CommandError::other(err.to_string()))?
+    .await?
     .map(Some)
     .map_err(|err| CommandError::other(format!("cannot create the export file: {err}")))
 }
@@ -491,9 +472,8 @@ pub async fn open_backup(
     into: PathBuf,
 ) -> CommandResult<vault::Opened> {
     let passphrase = passphrase.resolve()?;
-    tauri::async_runtime::spawn_blocking(move || vault::open(&path, &passphrase, &into))
-        .await
-        .map_err(|err| CommandError::other(err.to_string()))?
+    blocking(move || vault::open(&path, &passphrase, &into))
+        .await?
         .map_err(CommandError::other)
 }
 
@@ -643,8 +623,8 @@ fn spawn_job(
                         backup_list = None;
                     }
                 }
-                if let Some(file) = export.as_mut() {
-                    if file.observe(&event).is_err() {
+                if let Some(run_export) = export.as_mut() {
+                    if run_export.file.observe(&event).is_err() {
                         export = None;
                     }
                 }
@@ -652,11 +632,9 @@ fn spawn_job(
                     if let Some(list) = backup_list.take() {
                         let _ = list.finish();
                     }
-                    if let Some(file) = export.take() {
-                        let _ = file.finish();
+                    if let Some(export) = export.take() {
+                        let _ = export.file.finish();
                     }
-                }
-                if matches!(event, Event::Finished(_)) {
                     // Free the slot before the UI hears about it, so it can
                     // start the next run right away.
                     app.state::<AppState>().end_job();
@@ -728,9 +706,7 @@ pub async fn resume_run(
     let package = match &saved.package {
         Some(path) => {
             let source = path.clone();
-            let package = tauri::async_runtime::spawn_blocking(move || Package::open(&source))
-                .await
-                .map_err(|err| CommandError::from(Error::Package(err.to_string())))??;
+            let package = blocking(move || Package::open(&source)).await??;
             package.check_owner(session.me.id)?;
             Some((Arc::new(package), path.clone()))
         }
@@ -746,13 +722,10 @@ pub async fn resume_run(
         let passphrase = passphrase
             .ok_or_else(|| CommandError::other("the backup's passphrase is needed".into()))?
             .resolve()?;
-        let keys = tauri::async_runtime::spawn_blocking({
-            let settings = settings.clone();
-            move || settings.unlock(passphrase)
-        })
-        .await
-        .map_err(|err| CommandError::other(err.to_string()))?
-        .map_err(CommandError::other)?;
+        let settings = settings.clone();
+        let keys = blocking(move || settings.unlock(passphrase))
+            .await?
+            .map_err(CommandError::other)?;
         options.backup_keys = KeySlot(Some(Arc::new(keys)));
     }
     spawn_job(
@@ -777,14 +750,12 @@ pub fn discard_run(app: AppHandle) {
     }
 }
 
-type ListWriter = ExportWriter<std::io::BufWriter<std::fs::File>>;
-
 /// `messages-<time>.json` in the backup folder.
-fn backup_list(dir: &std::path::Path) -> std::io::Result<ListWriter> {
+fn backup_list(dir: &std::path::Path) -> std::io::Result<ExportFile> {
     std::fs::create_dir_all(dir)?;
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let file = std::fs::File::create(dir.join(format!("messages-{stamp}.json")))?;
-    ExportWriter::new(std::io::BufWriter::new(file), ExportFormat::Json)
+    ExportFile::new(file, ExportFormat::Json, None)
 }
 
 /// Saves what the last clean-up deleted (or would delete) to `path`: JSON
@@ -797,33 +768,18 @@ pub async fn export_run(
 ) -> CommandResult<u64> {
     let events = state.last_run();
     let passphrase = passphrase.map(PassphraseInput::resolve).transpose()?;
-    tauri::async_runtime::spawn_blocking(move || -> std::io::Result<u64> {
+    blocking(move || -> std::io::Result<u64> {
         let format = ExportFormat::for_path(&plain_path(&path));
-        let file = std::io::BufWriter::new(std::fs::File::create(&path)?);
-        let rows = match passphrase {
-            None => {
-                let mut writer = ExportWriter::new(file, format)?;
-                for event in &events {
-                    writer.observe(event)?;
-                }
-                let rows = writer.rows();
-                writer.finish()?;
-                rows
-            }
-            Some(passphrase) => {
-                let mut writer = ExportWriter::new(vault::encrypt(&passphrase, file)?, format)?;
-                for event in &events {
-                    writer.observe(event)?;
-                }
-                let rows = writer.rows();
-                writer.finish()?.finish()?;
-                rows
-            }
-        };
+        let file = std::fs::File::create(&path)?;
+        let mut writer = ExportFile::new(file, format, passphrase.as_ref())?;
+        for event in &events {
+            writer.observe(event)?;
+        }
+        let rows = writer.rows();
+        writer.finish()?;
         Ok(rows)
     })
-    .await
-    .map_err(|err| CommandError::other(err.to_string()))?
+    .await?
     .map_err(|err| CommandError::other(format!("could not save the file: {err}")))
 }
 
@@ -840,9 +796,8 @@ pub async fn save_png(path: PathBuf, bytes: Vec<u8>) -> CommandResult<()> {
             "only PNG pictures can be saved here".into(),
         ));
     }
-    tauri::async_runtime::spawn_blocking(move || std::fs::write(&path, bytes))
-        .await
-        .map_err(|err| CommandError::other(err.to_string()))?
+    blocking(move || std::fs::write(&path, bytes))
+        .await?
         .map_err(|err| CommandError::other(format!("could not save the file: {err}")))
 }
 
@@ -865,23 +820,33 @@ pub async fn import_package(
 ) -> CommandResult<PackageSummary> {
     let session = state.session().ok();
     let source = path.clone();
-    let (package, index) = tauri::async_runtime::spawn_blocking(move || {
+    let (package, index) = blocking(move || {
         let package = Arc::new(Package::open(&source)?);
         let index = Arc::new(Index::build(package.clone(), &chrono::Local));
         Ok::<_, Error>((package, index))
     })
-    .await
-    .map_err(|err| CommandError::from(Error::Package(err.to_string())))??;
+    .await??;
     let mut targets = package.targets();
-    let Some(session) = session else {
-        let summary = PackageSummary {
-            messages: package.message_count(),
-            targets,
-            left_servers: Vec::new(),
-        };
-        state.set_package(Some((package, path, index)));
-        return Ok(summary);
+    let left_servers = match session {
+        Some(session) => left_servers(&session, &package, &mut targets).await?,
+        None => Vec::new(),
     };
+    let summary = PackageSummary {
+        messages: package.message_count(),
+        targets,
+        left_servers,
+    };
+    state.set_package(Some((package, path, index)));
+    Ok(summary)
+}
+
+/// Gives the package's DMs their current names, and returns the servers in
+/// the package that the user is no longer a member of.
+async fn left_servers(
+    session: &Session,
+    package: &Package,
+    targets: &mut [PackageTarget],
+) -> CommandResult<Vec<Snowflake>> {
     package.check_owner(session.me.id)?;
     // The package knows the people in a DM only by ID; open conversations
     // lend their current names and pictures. Best effort: a failure here
@@ -892,7 +857,7 @@ pub async fn import_package(
                 .into_iter()
                 .filter_map(Target::from_channel)
                 .collect();
-            erasecord_core::package::apply_live_names(&mut targets, &live);
+            erasecord_core::package::apply_live_names(targets, &live);
         }
         Err(Error::Unauthorized) => return Err(Error::Unauthorized.into()),
         Err(_) => {}
@@ -904,18 +869,11 @@ pub async fn import_package(
         .into_iter()
         .map(|g| g.id)
         .collect();
-    let left_servers = targets
+    Ok(targets
         .iter()
         .filter(|t| t.target.kind == TargetKind::Guild && !member_of.contains(&t.target.id))
         .map(|t| t.target.id)
-        .collect();
-    let summary = PackageSummary {
-        messages: package.message_count(),
-        targets,
-        left_servers,
-    };
-    state.set_package(Some((package, path, index)));
-    Ok(summary)
+        .collect())
 }
 
 #[tauri::command]
@@ -934,14 +892,13 @@ pub async fn preview_package(
     let (package, _) = state.package().ok_or_else(CommandError::no_package)?;
     package.check_owner(session.me.id)?;
     let me = session.me.id;
-    tauri::async_runtime::spawn_blocking(move || -> CommandResult<PackagePreview> {
+    blocking(move || -> CommandResult<PackagePreview> {
         Ok(PackagePreview {
             entries: job::preview_package(&package, me, &targets, &filter)?,
             stats: scan::package_stats(&package, me, &targets, &filter)?,
         })
     })
-    .await
-    .map_err(|err| CommandError::other(err.to_string()))?
+    .await?
 }
 
 #[derive(Serialize)]
@@ -956,9 +913,7 @@ async fn insight<T: Send + 'static>(
     query: impl FnOnce(&Index) -> T + Send + 'static,
 ) -> CommandResult<T> {
     let index = state.index().ok_or_else(CommandError::no_package)?;
-    tauri::async_runtime::spawn_blocking(move || query(&index))
-        .await
-        .map_err(|err| CommandError::other(err.to_string()))
+    blocking(move || query(&index)).await
 }
 
 #[tauri::command]

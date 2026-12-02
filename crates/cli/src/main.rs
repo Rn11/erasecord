@@ -14,8 +14,7 @@ use erasecord_core::job::{self, Event, Filter, JobControl, JobOptions, PreviewEn
 use erasecord_core::vault::{self, EncryptedBackupSettings, KeySlot, SecretString};
 use erasecord_core::{
     friends_without_dm, list_channels, list_targets, open_dm, Activity, Client, ClientConfig,
-    ExportFormat, ExportWriter, Has, Notice, Package, PackageTarget, SavedRun, Snowflake, Target,
-    TargetKind,
+    ExportFormat, Has, Notice, Package, PackageTarget, SavedRun, Snowflake, Target, TargetKind,
 };
 use tokio::sync::mpsc;
 
@@ -308,6 +307,15 @@ struct DeleteOptions {
     /// Pause between search requests, in milliseconds.
     #[arg(long, value_name = "MS", default_value_t = JobOptions::default().search_delay_ms)]
     search_delay: u64,
+}
+
+impl Selection {
+    /// Whether `target` is chosen by ID, or by --all-servers or --all-dms.
+    fn picks(&self, target: &Target) -> bool {
+        self.targets.contains(&target.id)
+            || (self.all_servers && target.kind == TargetKind::Guild)
+            || (self.all_dms && target.kind != TargetKind::Guild)
+    }
 }
 
 fn build_filter(range: &Range, content: &Content, skip_pinned: bool) -> Result<Filter> {
@@ -797,62 +805,38 @@ fn load_package(path: &Path) -> Result<Package> {
 }
 
 /// A CSV or JSON record of the run, encrypted if a passphrase is given.
-enum Exporter {
-    Plain(PathBuf, ExportWriter<io::BufWriter<std::fs::File>>),
-    Encrypted(
-        PathBuf,
-        ExportWriter<vault::StreamWriter<io::BufWriter<std::fs::File>>>,
-    ),
+struct Exporter {
+    path: PathBuf,
+    file: vault::ExportFile,
 }
 
 impl Exporter {
     fn create(path: &Path, passphrase: Option<&SecretString>) -> Result<Self> {
         let format = ExportFormat::for_path(path);
-        Ok(match passphrase {
-            None => {
-                let file = std::fs::File::create(path)
-                    .with_context(|| format!("cannot create {}", path.display()))?;
-                Exporter::Plain(
-                    path.to_owned(),
-                    ExportWriter::new(io::BufWriter::new(file), format)?,
-                )
-            }
-            Some(passphrase) => {
-                let mut name = path.as_os_str().to_owned();
-                if path.extension().is_none_or(|e| e != "age") {
-                    name.push(".age");
-                }
-                let path = PathBuf::from(name);
-                let file = std::fs::File::create(&path)
-                    .with_context(|| format!("cannot create {}", path.display()))?;
-                let sealer = vault::encrypt(passphrase, io::BufWriter::new(file))?;
-                Exporter::Encrypted(path, ExportWriter::new(sealer, format)?)
-            }
-        })
+        // An encrypted export is named `….age`.
+        let mut name = path.as_os_str().to_owned();
+        if passphrase.is_some() && path.extension().is_none_or(|e| e != "age") {
+            name.push(".age");
+        }
+        let path = PathBuf::from(name);
+        let file = std::fs::File::create(&path)
+            .with_context(|| format!("cannot create {}", path.display()))?;
+        let file = vault::ExportFile::new(file, format, passphrase)?;
+        Ok(Exporter { path, file })
     }
 
     fn observe(&mut self, event: &Event) -> Result<()> {
-        let (path, result) = match self {
-            Exporter::Plain(path, w) => (path, w.observe(event)),
-            Exporter::Encrypted(path, w) => (path, w.observe(event)),
-        };
-        result.with_context(|| format!("could not write {}", path.display()))
+        self.file
+            .observe(event)
+            .with_context(|| format!("could not write {}", self.path.display()))
     }
 
     fn finish(self) -> Result<()> {
-        let (path, rows, result) = match self {
-            Exporter::Plain(path, w) => {
-                let rows = w.rows();
-                (path, rows, w.finish().map(drop))
-            }
-            Exporter::Encrypted(path, w) => {
-                let rows = w.rows();
-                let result = w.finish().and_then(|sealer| sealer.finish()).map(drop);
-                (path, rows, result)
-            }
-        };
-        result.with_context(|| format!("could not write {}", path.display()))?;
-        println!("Saved {rows} message(s) to {}.", path.display());
+        let rows = self.file.rows();
+        self.file
+            .finish()
+            .with_context(|| format!("could not write {}", self.path.display()))?;
+        println!("Saved {rows} message(s) to {}.", self.path.display());
         Ok(())
     }
 }
@@ -963,11 +947,7 @@ async fn select(client: &Client, selection: &Selection) -> Result<Vec<Target>> {
     }
     let mut chosen: Vec<Target> = available
         .iter()
-        .filter(|t| {
-            selection.targets.contains(&t.id)
-                || (selection.all_servers && t.kind == TargetKind::Guild)
-                || (selection.all_dms && t.kind != TargetKind::Guild)
-        })
+        .filter(|t| selection.picks(t))
         .cloned()
         .collect();
     for &channel_id in &selection.channels {
@@ -978,19 +958,13 @@ async fn select(client: &Client, selection: &Selection) -> Result<Vec<Target>> {
         let Some(guild_id) = channel.guild_id else {
             bail!("{channel_id} is not a server channel; choose DMs with --target");
         };
-        let index = match chosen.iter().position(|t| t.id == guild_id) {
-            Some(index) => index,
-            None => {
-                let Some(guild) = available.iter().find(|t| t.id == guild_id) else {
-                    bail!("channel {channel_id} belongs to a server you are not a member of");
-                };
-                chosen.push(guild.clone());
-                chosen.len() - 1
-            }
-        };
-        if !chosen[index].channels.contains(&channel_id) {
-            chosen[index].channels.push(channel_id);
+        if !chosen.iter().any(|t| t.id == guild_id) {
+            let Some(guild) = available.iter().find(|t| t.id == guild_id) else {
+                bail!("channel {channel_id} belongs to a server you are not a member of");
+            };
+            chosen.push(guild.clone());
         }
+        narrow_to_channel(&mut chosen, guild_id, channel_id);
     }
     for &user_id in &selection.dm_with {
         let target = open_dm(client, user_id)
@@ -1001,6 +975,15 @@ async fn select(client: &Client, selection: &Selection) -> Result<Vec<Target>> {
         }
     }
     Ok(chosen)
+}
+
+/// Adds `channel_id` to the channels the chosen server is narrowed down to.
+fn narrow_to_channel(chosen: &mut [Target], server: Snowflake, channel_id: Snowflake) {
+    if let Some(target) = chosen.iter_mut().find(|t| t.id == server) {
+        if !target.channels.contains(&channel_id) {
+            target.channels.push(channel_id);
+        }
+    }
 }
 
 /// Prints the number of matching messages per target and returns the total.
@@ -1083,11 +1066,7 @@ fn select_from_package(package: &Package, selection: &Selection) -> Result<Vec<T
     let mut chosen: Vec<Target> = available
         .iter()
         .map(|t| &t.target)
-        .filter(|t| {
-            selection.targets.contains(&t.id)
-                || (selection.all_servers && t.kind == TargetKind::Guild)
-                || (selection.all_dms && t.kind != TargetKind::Guild)
-        })
+        .filter(|t| selection.picks(t))
         .cloned()
         .collect();
     for &channel_id in &selection.channels {
@@ -1100,16 +1079,10 @@ fn select_from_package(package: &Package, selection: &Selection) -> Result<Vec<T
         if owner.target.kind != TargetKind::Guild {
             bail!("{channel_id} is a DM; choose it with --target");
         }
-        let index = match chosen.iter().position(|t| t.id == owner.target.id) {
-            Some(index) => index,
-            None => {
-                chosen.push(owner.target.clone());
-                chosen.len() - 1
-            }
-        };
-        if !chosen[index].channels.contains(&channel_id) {
-            chosen[index].channels.push(channel_id);
+        if !chosen.iter().any(|t| t.id == owner.target.id) {
+            chosen.push(owner.target.clone());
         }
+        narrow_to_channel(&mut chosen, owner.target.id, channel_id);
     }
     Ok(chosen)
 }
@@ -1136,11 +1109,7 @@ fn print_package_preview(
 fn print_package_targets(targets: &[PackageTarget]) {
     println!("{:<9} {:<20} {:>9}  NAME", "KIND", "ID", "MESSAGES");
     for item in targets {
-        let kind = match item.target.kind {
-            TargetKind::Guild => "server",
-            TargetKind::Dm => "dm",
-            TargetKind::GroupDm => "group-dm",
-        };
+        let kind = kind_name(item.target.kind);
         println!(
             "{kind:<9} {:<20} {:>9}  {}",
             item.target.id,
@@ -1169,7 +1138,6 @@ fn confirm(total: u64) -> Result<bool> {
     Ok(answer.trim().eq_ignore_ascii_case("delete"))
 }
 
-#[allow(clippy::too_many_arguments)]
 /// A clean-up to run.
 struct Plan {
     client: Client,
@@ -1190,6 +1158,12 @@ struct Plan {
 /// How often the state file is written, in events.
 const STATE_SAVE_EVERY: u32 = 20;
 
+fn save_state(saved: &SavedRun, file: &Path) -> Result<()> {
+    saved
+        .save(file)
+        .with_context(|| format!("cannot write the state file {}", file.display()))
+}
+
 async fn delete(plan: Plan) -> Result<ExitCode> {
     let Plan {
         client,
@@ -1206,9 +1180,7 @@ async fn delete(plan: Plan) -> Result<ExitCode> {
     } = plan;
     let export = export.as_deref();
     if let Some((file, saved)) = &state {
-        saved
-            .save(file)
-            .with_context(|| format!("cannot write the state file {}", file.display()))?;
+        save_state(saved, file)?;
     }
     // Created before anything is deleted, so a bad path costs nothing.
     // An encrypted backup keeps its own list, inside the archive.
@@ -1256,9 +1228,7 @@ async fn delete(plan: Plan) -> Result<ExitCode> {
             unsaved += 1;
             if unsaved >= STATE_SAVE_EVERY {
                 unsaved = 0;
-                saved
-                    .save(file)
-                    .with_context(|| format!("cannot write the state file {}", file.display()))?;
+                save_state(saved, file)?;
             }
         }
         for exporter in &mut exporters {
@@ -1281,9 +1251,7 @@ async fn delete(plan: Plan) -> Result<ExitCode> {
             let _ = std::fs::remove_file(file);
             println!("Everything is done; removed {}.", file.display());
         } else {
-            saved
-                .save(file)
-                .with_context(|| format!("cannot write the state file {}", file.display()))?;
+            save_state(saved, file)?;
             println!("To continue later: erasecord resume {}", file.display());
         }
     }
@@ -1485,14 +1453,18 @@ fn describe_notice(notice: &Notice) -> String {
     }
 }
 
+fn kind_name(kind: TargetKind) -> &'static str {
+    match kind {
+        TargetKind::Guild => "server",
+        TargetKind::Dm => "dm",
+        TargetKind::GroupDm => "group-dm",
+    }
+}
+
 fn print_targets(targets: &[Target]) {
     println!("{:<9} {:<20} NAME", "KIND", "ID");
     for target in targets {
-        let kind = match target.kind {
-            TargetKind::Guild => "server",
-            TargetKind::Dm => "dm",
-            TargetKind::GroupDm => "group-dm",
-        };
+        let kind = kind_name(target.kind);
         println!("{kind:<9} {:<20} {}", target.id, safe(&target.name));
     }
 }

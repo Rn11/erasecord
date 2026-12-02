@@ -228,8 +228,6 @@ impl std::fmt::Display for Fetch {
     }
 }
 
-/// Discord's file servers over HTTPS, or the configured API server itself
-/// (which is discord.com in production and a fake server in tests).
 /// An attachment's link, file name and path in the backup:
 /// `attachments/<channel ID>/<message ID>_<n>_<name>`.
 pub(crate) fn attachment_path(
@@ -255,6 +253,8 @@ pub(crate) fn attachment_path(
     Ok((url, name, relative))
 }
 
+/// Allows Discord's file servers over HTTPS, or the configured API server
+/// itself (which is discord.com in production and a fake server in tests).
 fn check_host(url: &str, api_base: &str) -> Result<(), String> {
     let parsed = Url::parse(url).map_err(|_| format!("not a valid link: {url}"))?;
     let discord = parsed.scheme() == "https"
@@ -262,8 +262,7 @@ fn check_host(url: &str, api_base: &str) -> Result<(), String> {
             .host_str()
             .is_some_and(|host| ATTACHMENT_HOSTS.contains(&host));
     let same_server = Url::parse(api_base).is_ok_and(|api| api.origin() == parsed.origin());
-    let allowed = discord || same_server;
-    if allowed {
+    if discord || same_server {
         Ok(())
     } else {
         Err(format!("not a Discord attachment link: {url}"))

@@ -119,6 +119,9 @@ fn describe(err: age::DecryptError) -> String {
     }
 }
 
+/// An encrypted file being written.
+type Sealer = StreamWriter<BufWriter<File>>;
+
 /// Writes `data` encrypted with `passphrase` to `path`, atomically.
 fn write_encrypted(path: &Path, passphrase: &SecretString, data: &[u8]) -> io::Result<()> {
     let partial = path.with_extension("partial");
@@ -128,6 +131,53 @@ fn write_encrypted(path: &Path, passphrase: &SecretString, data: &[u8]) -> io::R
     let file = writer.finish()?.into_inner().map_err(|e| e.into_error())?;
     file.sync_all()?;
     std::fs::rename(partial, path)
+}
+
+/// A record of a run (see [`ExportWriter`]) in a file, encrypted when a
+/// passphrase is given.
+pub enum ExportFile {
+    Plain(ExportWriter<BufWriter<File>>),
+    Encrypted(ExportWriter<Sealer>),
+}
+
+impl ExportFile {
+    pub fn new(
+        file: File,
+        format: ExportFormat,
+        passphrase: Option<&SecretString>,
+    ) -> io::Result<Self> {
+        let file = BufWriter::new(file);
+        Ok(match passphrase {
+            None => ExportFile::Plain(ExportWriter::new(file, format)?),
+            Some(passphrase) => {
+                ExportFile::Encrypted(ExportWriter::new(encrypt(passphrase, file)?, format)?)
+            }
+        })
+    }
+
+    pub fn observe(&mut self, event: &Event) -> io::Result<()> {
+        match self {
+            ExportFile::Plain(writer) => writer.observe(event),
+            ExportFile::Encrypted(writer) => writer.observe(event),
+        }
+    }
+
+    /// Messages written so far.
+    pub fn rows(&self) -> u64 {
+        match self {
+            ExportFile::Plain(writer) => writer.rows(),
+            ExportFile::Encrypted(writer) => writer.rows(),
+        }
+    }
+
+    /// Completes the file.
+    pub fn finish(self) -> io::Result<()> {
+        let mut file = match self {
+            ExportFile::Plain(writer) => writer.finish()?,
+            ExportFile::Encrypted(writer) => writer.finish()?.finish()?,
+        };
+        file.flush()
+    }
 }
 
 /// Where an encrypted backup is written and its public key: everything a
@@ -221,8 +271,6 @@ fn read_key(parts: &Path, passphrase: &SecretString) -> Result<x25519::Identity,
         .map_err(|err| format!("cannot read the backup's key: {err}"))?;
     x25519::Identity::from_str(text.trim()).map_err(|err| err.to_string())
 }
-
-type Sealer = StreamWriter<BufWriter<File>>;
 
 struct OpenPart {
     tar: tar::Builder<Sealer>,

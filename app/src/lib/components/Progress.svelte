@@ -3,6 +3,7 @@
   import { api } from "$lib/api";
   import { describePlaces, formatDuration, targetLabel } from "$lib/format";
   import { i18n, num, t } from "$lib/i18n.svelte";
+  import { dateTimeFormat } from "$lib/intl";
   import { activeMs, processed, type RunState } from "$lib/run";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import type { Filter, PassphraseInput } from "$lib/types";
@@ -64,10 +65,20 @@
   let logBox: HTMLDivElement | undefined = $state();
   let follow = $state(true);
 
+  let scrollFrame: number | undefined;
   $effect(() => {
-    // Keep the newest line in view unless the user scrolled up.
+    // Keep the newest line in view unless the user scrolled up. Once per
+    // frame is enough: a dry run of found messages logs hundreds of lines a
+    // second, and every scroll makes the browser lay the log out again.
     void run.log.length;
-    if (follow && logBox) logBox.scrollTop = logBox.scrollHeight;
+    if (!follow || scrollFrame !== undefined) return;
+    scrollFrame = requestAnimationFrame(() => {
+      scrollFrame = undefined;
+      if (follow && logBox) logBox.scrollTop = logBox.scrollHeight;
+    });
+  });
+  onDestroy(() => {
+    if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
   });
 
   function onScroll() {
@@ -86,7 +97,8 @@
     ),
   );
 
-  const time = (at: number) => new Date(at).toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const timeFmt = $derived(dateTimeFormat(i18n.locale, { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+  const time = (at: number) => timeFmt.format(at);
 </script>
 
 <div class="progress">

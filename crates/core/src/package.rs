@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use crate::error::{Error, Result};
 use crate::models::{Message, User};
+use crate::parallel::map_chunks;
 use crate::snowflake::Snowflake;
 use crate::targets::{Target, TargetKind};
 
@@ -171,24 +172,10 @@ impl Package {
 
         // Channels are independent: parse them on all cores.
         let channels: Vec<(Snowflake, ChannelFiles)> = channels.into_iter().collect();
-        let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let chunk = channels.len().div_ceil(workers).max(1);
-        let results: Vec<Result<Vec<PackageChannel>>> = std::thread::scope(|scope| {
-            let handles: Vec<_> = channels
-                .chunks(chunk)
-                .map(|part| {
-                    let index = &index;
-                    scope.spawn(move || {
-                        part.iter()
-                            .filter_map(|(id, files)| parse_channel(*id, files, index).transpose())
-                            .collect::<Result<Vec<_>>>()
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|h| h.join().expect("parser thread"))
-                .collect()
+        let results = map_chunks(&channels, |part| {
+            part.iter()
+                .filter_map(|(id, files)| parse_channel(*id, files, &index).transpose())
+                .collect::<Result<Vec<_>>>()
         });
         let mut parsed = Vec::with_capacity(channels.len());
         for result in results {
