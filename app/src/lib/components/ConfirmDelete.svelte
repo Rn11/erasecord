@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { filterLines } from "$lib/format";
-  import { t } from "$lib/i18n.svelte";
-  import type { Filter } from "$lib/types";
+  import { filterLines } from "#lib/format.ts";
+  import { t } from "#lib/i18n.svelte.ts";
+  import type { Filter } from "#lib/types.ts";
 
   // The last question before deleting.
   let {

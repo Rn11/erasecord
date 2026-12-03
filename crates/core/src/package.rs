@@ -120,10 +120,13 @@ impl Package {
                 let mut entry = zip
                     .by_index(index)
                     .map_err(|err| Error::Package(format!("damaged zip file: {err}")))?;
-                if !entry.is_file() || message_file(entry.name()).is_none() {
+                // A name that cannot be decoded is no file of a Discord package.
+                let Ok(name) = entry.name().map(|name| name.into_owned()) else {
+                    continue;
+                };
+                if !entry.is_file() || message_file(&name).is_none() {
                     continue;
                 }
-                let name = entry.name().to_owned();
                 let mut data = Vec::with_capacity(entry.size().min(64 << 20) as usize);
                 entry.read_to_end(&mut data).map_err(io)?;
                 files.push((name, data));

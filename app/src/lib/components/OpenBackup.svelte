@@ -2,10 +2,10 @@
   import { onMount } from "svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
-  import { api } from "$lib/api";
-  import { errorMessage } from "$lib/errors";
-  import { num, t } from "$lib/i18n.svelte";
-  import type { Opened } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import { errorMessage } from "#lib/errors.ts";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import type { Opened } from "#lib/types.ts";
 
   let { onClose }: { onClose: () => void } = $props();
 

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { num, t } from "$lib/i18n.svelte";
-  import { percent } from "$lib/insights/chart";
-  import { hideTip, showTip } from "$lib/insights/tooltip.svelte";
-  import type { Count } from "$lib/insights/types";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { percent } from "#lib/insights/chart.ts";
+  import { hideTip, showTip } from "#lib/insights/tooltip.svelte.ts";
+  import type { Count } from "#lib/insights/types.ts";
 
   // Words placed along a spiral from the middle, biggest first, never
   // overlapping. Size follows the count (logarithmically, so a few very

@@ -361,7 +361,10 @@ pub(crate) fn walk(
             if !entry.is_file() {
                 continue;
             }
-            let name = entry.name().to_owned();
+            // A name that cannot be decoded is no file of a Discord package.
+            let Ok(name) = entry.name().map(|name| name.into_owned()) else {
+                continue;
+            };
             let size = entry.size();
             visit(&name, size, &mut entry).map_err(io)?;
         }

@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { api } from "$lib/api";
-  import { describePlaces, formatDuration, targetLabel } from "$lib/format";
-  import { i18n, num, t } from "$lib/i18n.svelte";
-  import { dateTimeFormat } from "$lib/intl";
-  import { activeMs, processed, type RunState } from "$lib/run";
+  import { api } from "#lib/api.ts";
+  import { describePlaces, formatDuration, targetLabel } from "#lib/format.ts";
+  import { i18n, num, t } from "#lib/i18n.svelte.ts";
+  import { dateTimeFormat } from "#lib/intl.ts";
+  import { activeMs, processed, type RunState } from "#lib/run.ts";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
-  import type { Filter, PassphraseInput } from "$lib/types";
+  import type { Filter, PassphraseInput } from "#lib/types.ts";
   import Avatar from "./Avatar.svelte";
   import ConfirmDelete from "./ConfirmDelete.svelte";
   import ExportPanel from "./ExportPanel.svelte";

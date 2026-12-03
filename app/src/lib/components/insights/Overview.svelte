@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { num, t } from "$lib/i18n.svelte";
-  import { compact, formatDate } from "$lib/insights/chart";
-  import { useQuery } from "$lib/insights/query.svelte";
+  import { api } from "#lib/api.ts";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { compact, formatDate } from "#lib/insights/chart.ts";
+  import { useQuery } from "#lib/insights/query.svelte.ts";
   import { save } from "@tauri-apps/plugin-dialog";
-  import { errorMessage } from "$lib/errors";
-  import { ask, insights, placeName } from "$lib/insights/store.svelte";
-  import { drawYearCard, pngBytes } from "$lib/insights/yearCard";
-  import { hideTip, showTip } from "$lib/insights/tooltip.svelte";
-  import type { MessageRef, Scope, Span } from "$lib/insights/types";
-  import type { PackageSummary } from "$lib/types";
+  import { errorMessage } from "#lib/errors.ts";
+  import { ask, insights, placeName } from "#lib/insights/store.svelte.ts";
+  import { drawYearCard, pngBytes } from "#lib/insights/yearCard.ts";
+  import { hideTip, showTip } from "#lib/insights/tooltip.svelte.ts";
+  import type { MessageRef, Scope, Span } from "#lib/insights/types.ts";
+  import type { PackageSummary } from "#lib/types.ts";
 
   let { scope = $bindable(), pkg }: { scope: Scope; pkg: PackageSummary | null } = $props();
 

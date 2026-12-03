@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { num, t } from "$lib/i18n.svelte";
-  import { columnPath, compact, OTHER_COLOR, ticks } from "$lib/insights/chart";
-  import { hideTip, showTip } from "$lib/insights/tooltip.svelte";
-  import type { Bucket } from "$lib/insights/types";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { columnPath, compact, OTHER_COLOR, ticks } from "#lib/insights/chart.ts";
+  import { hideTip, showTip } from "#lib/insights/tooltip.svelte.ts";
+  import type { Bucket } from "#lib/insights/types.ts";
 
   let {
     columns,

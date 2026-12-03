@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { num, t } from "$lib/i18n.svelte";
-  import { insights, loadInfo } from "$lib/insights/store.svelte";
-  import type { CleanUpRequest, Section } from "$lib/insights/types";
-  import type { LastPackage } from "$lib/lastPackage";
-  import type { PackageSummary } from "$lib/types";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { insights, loadInfo } from "#lib/insights/store.svelte.ts";
+  import type { CleanUpRequest, Section } from "#lib/insights/types.ts";
+  import type { LastPackage } from "#lib/lastPackage.ts";
+  import type { PackageSummary } from "#lib/types.ts";
   import PackageGuide from "../PackageGuide.svelte";
   import LinksView from "./LinksView.svelte";
   import Overview from "./Overview.svelte";

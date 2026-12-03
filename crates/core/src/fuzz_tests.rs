@@ -226,7 +226,7 @@ fn mutated_package(rng: &mut StdRng, dir: &Path) -> std::path::PathBuf {
     let mut out = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
     for i in 0..archive.len() {
         let mut file = archive.by_index(i).unwrap();
-        let mut name = file.name().to_owned();
+        let mut name = file.name().unwrap().into_owned();
         let mut content = Vec::new();
         std::io::Read::read_to_end(&mut file, &mut content).unwrap();
         match rng.random_range(0..8) {

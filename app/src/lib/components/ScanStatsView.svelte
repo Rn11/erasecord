@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { formatDuration } from "$lib/format";
-  import { i18n, num, t, type Key } from "$lib/i18n.svelte";
-  import { dateTimeFormat } from "$lib/intl";
-  import type { ScanStats } from "$lib/types";
+  import { formatDuration } from "#lib/format.ts";
+  import { i18n, num, t, type Key } from "#lib/i18n.svelte.ts";
+  import { dateTimeFormat } from "#lib/intl.ts";
+  import type { ScanStats } from "#lib/types.ts";
 
   // What the messages found so far look like: numbers, when they were
   // written, and what is in them.

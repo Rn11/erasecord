@@ -25,5 +25,5 @@ tokio = { version = "1.53.1", features = ["sync", "macros"] }
 keyring = "4"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 tauri-plugin-dialog = "2"
-tauri-plugin-updater = "2.13.0"
+tauri-plugin-updater = "2.14.1"
 tauri-plugin-process = "2.4.0"
