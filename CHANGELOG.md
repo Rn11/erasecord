@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2
+
+- **Security updates:** the zip reader used for data packages is updated to fix several published flaws in how
+  it reads damaged or crafted archives. The updater and the interface's build tools (SvelteKit, Vite) are
+  updated as well. No behaviour changes.
+
 ## 0.6.1
 
 - **Faster Insights:** opening a data package with a million messages builds its statistics in under half a
