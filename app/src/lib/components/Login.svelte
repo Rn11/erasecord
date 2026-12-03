@@ -1,10 +1,10 @@
 <script lang="ts">
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { api } from "$lib/api";
-  import { errorMessage } from "$lib/errors";
-  import { t } from "$lib/i18n.svelte";
+  import { api } from "#lib/api.ts";
+  import { errorMessage } from "#lib/errors.ts";
+  import { t } from "#lib/i18n.svelte.ts";
   import LanguagePicker from "./LanguagePicker.svelte";
-  import type { User } from "$lib/types";
+  import type { User } from "#lib/types.ts";
 
   let {
     notice = null,

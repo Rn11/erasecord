@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { num, t } from "$lib/i18n.svelte";
-  import { formatDate, percent } from "$lib/insights/chart";
-  import { useQuery } from "$lib/insights/query.svelte";
-  import { insights, placeName } from "$lib/insights/store.svelte";
-  import { hideTip, showTip } from "$lib/insights/tooltip.svelte";
-  import type { CleanUpRequest, Scope } from "$lib/insights/types";
-  import type { PackageSummary } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { formatDate, percent } from "#lib/insights/chart.ts";
+  import { useQuery } from "#lib/insights/query.svelte.ts";
+  import { insights, placeName } from "#lib/insights/store.svelte.ts";
+  import { hideTip, showTip } from "#lib/insights/tooltip.svelte.ts";
+  import type { CleanUpRequest, Scope } from "#lib/insights/types.ts";
+  import type { PackageSummary } from "#lib/types.ts";
   import Avatar from "../Avatar.svelte";
   import Sparkline from "./Sparkline.svelte";
 

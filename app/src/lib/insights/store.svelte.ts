@@ -1,9 +1,9 @@
 // What the Insights screen shows, kept while switching tabs, and answers
 // cached per question: going back to a section or a range is instant.
 
-import { api } from "$lib/api";
-import { errorMessage } from "$lib/errors";
-import type { PackageSummary } from "$lib/types";
+import { api } from "#lib/api.ts";
+import { errorMessage } from "#lib/errors.ts";
+import type { PackageSummary } from "#lib/types.ts";
 import { emptyScope, type Info, type Scope, type Section } from "./types";
 
 export const insights = $state({

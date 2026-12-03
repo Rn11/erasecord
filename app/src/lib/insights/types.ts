@@ -1,6 +1,6 @@
 // Mirrors crates/core/src/insights.rs.
 
-import type { Snowflake } from "$lib/types";
+import type { Snowflake } from "#lib/types.ts";
 
 export type PlaceKind = "guild" | "dm" | "group_dm";
 

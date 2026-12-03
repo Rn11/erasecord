@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { num, t } from "$lib/i18n.svelte";
-  import { addDays, isoDay } from "$lib/insights/chart";
-  import { placeName, scopeIsEmpty } from "$lib/insights/store.svelte";
-  import { emptyScope, type Info, type Scope } from "$lib/insights/types";
-  import type { PackageSummary } from "$lib/types";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { addDays, isoDay } from "#lib/insights/chart.ts";
+  import { placeName, scopeIsEmpty } from "#lib/insights/store.svelte.ts";
+  import { emptyScope, type Info, type Scope } from "#lib/insights/types.ts";
+  import type { PackageSummary } from "#lib/types.ts";
   import Avatar from "../Avatar.svelte";
 
   let { scope = $bindable(), info, pkg }: { scope: Scope; info: Info; pkg: PackageSummary | null } = $props();

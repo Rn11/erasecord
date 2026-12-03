@@ -1,7 +1,7 @@
 // Small helpers shared by the Insights charts.
 
-import { i18n } from "$lib/i18n.svelte";
-import { dateTimeFormat, numberFormat } from "$lib/intl";
+import { i18n } from "#lib/i18n.svelte.ts";
+import { dateTimeFormat, numberFormat } from "#lib/intl.ts";
 
 export const SERIES_COLORS = [1, 2, 3, 4, 5, 6].map((n) => `var(--series-${n})`);
 export const OTHER_COLOR = "var(--series-other)";

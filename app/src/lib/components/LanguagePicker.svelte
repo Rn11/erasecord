@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { i18n, LANGUAGES, systemLocale, t, type Choice } from "$lib/i18n.svelte";
+  import { i18n, LANGUAGES, systemLocale, t, type Choice } from "#lib/i18n.svelte.ts";
 
   const systemName = $derived(LANGUAGES.find((l) => l.code === systemLocale())?.name ?? "English");
 </script>

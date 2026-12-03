@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { t } from "$lib/i18n.svelte";
-  import { activityText, secondsLeft, waitingText, type Waiting } from "$lib/status";
-  import type { Activity } from "$lib/types";
+  import { t } from "#lib/i18n.svelte.ts";
+  import { activityText, secondsLeft, waitingText, type Waiting } from "#lib/status.ts";
+  import type { Activity } from "#lib/types.ts";
 
   // One line under a title: what is happening, or what EraseCord waits for.
   let {

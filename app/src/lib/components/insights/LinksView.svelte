@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { num, t, type Key } from "$lib/i18n.svelte";
-  import { formatDate, localDate, monthName, OTHER_COLOR, percent, SERIES_COLORS } from "$lib/insights/chart";
-  import { useQuery } from "$lib/insights/query.svelte";
-  import { hideTip, showTip } from "$lib/insights/tooltip.svelte";
-  import { FILE_KINDS, type Bucket, type Scope } from "$lib/insights/types";
+  import { api } from "#lib/api.ts";
+  import { num, t, type Key } from "#lib/i18n.svelte.ts";
+  import { formatDate, localDate, monthName, OTHER_COLOR, percent, SERIES_COLORS } from "#lib/insights/chart.ts";
+  import { useQuery } from "#lib/insights/query.svelte.ts";
+  import { hideTip, showTip } from "#lib/insights/tooltip.svelte.ts";
+  import { FILE_KINDS, type Bucket, type Scope } from "#lib/insights/types.ts";
   import StackedColumns from "./StackedColumns.svelte";
 
   let { scope = $bindable() }: { scope: Scope } = $props();

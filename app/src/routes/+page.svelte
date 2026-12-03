@@ -4,11 +4,11 @@
   import { isTauri } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
   import type { UnlistenFn } from "@tauri-apps/api/event";
-  import { api, asCommandError, onJobEvent, onScanEvent } from "$lib/api";
-  import { applyScanEvent, countOf, fromPackage, newScan, sanitizeOptions, totalOf, type ScanState } from "$lib/scan";
-  import { errorMessage } from "$lib/errors";
-  import { applyDocumentLanguage, num, t } from "$lib/i18n.svelte";
-  import LanguagePicker from "$lib/components/LanguagePicker.svelte";
+  import { api, asCommandError, onJobEvent, onScanEvent } from "#lib/api.ts";
+  import { applyScanEvent, countOf, fromPackage, newScan, sanitizeOptions, totalOf, type ScanState } from "#lib/scan.ts";
+  import { errorMessage } from "#lib/errors.ts";
+  import { applyDocumentLanguage, num, t } from "#lib/i18n.svelte.ts";
+  import LanguagePicker from "#lib/components/LanguagePicker.svelte";
   import {
     contentProblem,
     displayName,
@@ -17,14 +17,14 @@
     toFilter,
     type ContentForm,
     type RangeForm,
-  } from "$lib/format";
-  import { forgetLastPackage, loadLastPackage, saveLastPackage, type LastPackage } from "$lib/lastPackage";
-  import { loadLast, saveLast, snapshot } from "$lib/presets";
-  import { newChoice, passphraseInput, passphraseProblem, type PassphraseChoice } from "$lib/passphrase";
-  import OpenBackup from "$lib/components/OpenBackup.svelte";
-  import { findUpdate, skipVersion } from "$lib/updates";
+  } from "#lib/format.ts";
+  import { forgetLastPackage, loadLastPackage, saveLastPackage, type LastPackage } from "#lib/lastPackage.ts";
+  import { loadLast, saveLast, snapshot } from "#lib/presets.ts";
+  import { newChoice, passphraseInput, passphraseProblem, type PassphraseChoice } from "#lib/passphrase.ts";
+  import OpenBackup from "#lib/components/OpenBackup.svelte";
+  import { findUpdate, skipVersion } from "#lib/updates.ts";
   import type { Update } from "@tauri-apps/plugin-updater";
-  import { applyEvent, failRun, newRun, type RunState } from "$lib/run";
+  import { applyEvent, failRun, newRun, type RunState } from "#lib/run.ts";
   import type {
     Filter,
     Friend,
@@ -36,15 +36,15 @@
     Target,
     UnfinishedRun,
     User,
-  } from "$lib/types";
-  import Avatar from "$lib/components/Avatar.svelte";
-  import Login from "$lib/components/Login.svelte";
-  import Preview from "$lib/components/Preview.svelte";
-  import Progress from "$lib/components/Progress.svelte";
-  import Setup from "$lib/components/Setup.svelte";
-  import Insights from "$lib/components/insights/Insights.svelte";
-  import { resetInsights } from "$lib/insights/store.svelte";
-  import type { CleanUpRequest } from "$lib/insights/types";
+  } from "#lib/types.ts";
+  import Avatar from "#lib/components/Avatar.svelte";
+  import Login from "#lib/components/Login.svelte";
+  import Preview from "#lib/components/Preview.svelte";
+  import Progress from "#lib/components/Progress.svelte";
+  import Setup from "#lib/components/Setup.svelte";
+  import Insights from "#lib/components/insights/Insights.svelte";
+  import { resetInsights } from "#lib/insights/store.svelte.ts";
+  import type { CleanUpRequest } from "#lib/insights/types.ts";
 
   type Screen = "starting" | "login" | "setup" | "preview" | "progress";
 
@@ -124,7 +124,7 @@
   onMount(async () => {
     applyDocumentLanguage();
     if (import.meta.env.DEV && !isTauri()) {
-      const { installMockBackend } = await import("$lib/mock");
+      const { installMockBackend } = await import("#lib/mock.ts");
       installMockBackend();
     }
     if (isTauri()) {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tip } from "$lib/insights/tooltip.svelte";
+  import { tip } from "#lib/insights/tooltip.svelte.ts";
 
   let width = $state(0);
   let height = $state(0);

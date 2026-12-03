@@ -11,12 +11,12 @@
     toFilter,
     type ContentForm,
     type RangeForm,
-  } from "$lib/format";
-  import { num, t } from "$lib/i18n.svelte";
-  import { loadPresets, savePresets, snapshot, withPreset, type Preset } from "$lib/presets";
-  import type { ExportSettings, Friend, GuildChannel, Has, JobOptions, PackageSummary, Target } from "$lib/types";
-  import type { LastPackage } from "$lib/lastPackage";
-  import { passphraseProblem, type PassphraseChoice } from "$lib/passphrase";
+  } from "#lib/format.ts";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { loadPresets, savePresets, snapshot, withPreset, type Preset } from "#lib/presets.ts";
+  import type { ExportSettings, Friend, GuildChannel, Has, JobOptions, PackageSummary, Target } from "#lib/types.ts";
+  import type { LastPackage } from "#lib/lastPackage.ts";
+  import { passphraseProblem, type PassphraseChoice } from "#lib/passphrase.ts";
   import Passphrase from "./Passphrase.svelte";
   import Avatar from "./Avatar.svelte";
 

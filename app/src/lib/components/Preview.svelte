@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { checksLocally, describePlaces, filterLines, formatDuration, targetLabel } from "$lib/format";
-  import { num, t } from "$lib/i18n.svelte";
-  import { allCounted, allRead, countOf, deleteTimeMs, readProgress, sanitizeOptions, totalOf, type ScanState } from "$lib/scan";
-  import type { Filter, JobOptions } from "$lib/types";
+  import { checksLocally, describePlaces, filterLines, formatDuration, targetLabel } from "#lib/format.ts";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { allCounted, allRead, countOf, deleteTimeMs, readProgress, sanitizeOptions, totalOf, type ScanState } from "#lib/scan.ts";
+  import type { Filter, JobOptions } from "#lib/types.ts";
   import Avatar from "./Avatar.svelte";
   import ConfirmDelete from "./ConfirmDelete.svelte";
   import ScanStatsView from "./ScanStatsView.svelte";

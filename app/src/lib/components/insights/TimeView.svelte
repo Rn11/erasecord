@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { api } from "$lib/api";
-  import { num, t } from "$lib/i18n.svelte";
+  import { api } from "#lib/api.ts";
+  import { num, t } from "#lib/i18n.svelte.ts";
   import {
     addDays,
     columnPath,
@@ -14,12 +14,12 @@
     SERIES_COLORS,
     ticks,
     weekdays,
-  } from "$lib/insights/chart";
-  import { useQuery } from "$lib/insights/query.svelte";
-  import { placeName } from "$lib/insights/store.svelte";
-  import { hideTip, showTip } from "$lib/insights/tooltip.svelte";
-  import type { Scope } from "$lib/insights/types";
-  import type { PackageSummary } from "$lib/types";
+  } from "#lib/insights/chart.ts";
+  import { useQuery } from "#lib/insights/query.svelte.ts";
+  import { placeName } from "#lib/insights/store.svelte.ts";
+  import { hideTip, showTip } from "#lib/insights/tooltip.svelte.ts";
+  import type { Scope } from "#lib/insights/types.ts";
+  import type { PackageSummary } from "#lib/types.ts";
   import CalendarHeatmap from "./CalendarHeatmap.svelte";
   import StackedColumns from "./StackedColumns.svelte";
 

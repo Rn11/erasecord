@@ -1,10 +1,10 @@
 <script lang="ts">
   import { save } from "@tauri-apps/plugin-dialog";
-  import { api } from "$lib/api";
-  import { errorMessage } from "$lib/errors";
-  import { num, t } from "$lib/i18n.svelte";
-  import { newChoice, passphraseInput, passphraseProblem, type PassphraseChoice } from "$lib/passphrase";
-  import type { PassphraseInput } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import { errorMessage } from "#lib/errors.ts";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { newChoice, passphraseInput, passphraseProblem, type PassphraseChoice } from "#lib/passphrase.ts";
+  import type { PassphraseInput } from "#lib/types.ts";
   import Passphrase from "./Passphrase.svelte";
 
   // Saving messages to a file: encrypted by default, with the passphrase

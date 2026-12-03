@@ -1,8 +1,8 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
-  import { api } from "$lib/api";
-  import { t } from "$lib/i18n.svelte";
-  import { newChoice, strength, strengthLevel, type PassphraseChoice } from "$lib/passphrase";
+  import { api } from "#lib/api.ts";
+  import { t } from "#lib/i18n.svelte.ts";
+  import { newChoice, strength, strengthLevel, type PassphraseChoice } from "#lib/passphrase.ts";
 
   // Picks the passphrase for an encrypted backup or export: twelve generated
   // words (confirmed by typing three of them), your own, or a file.

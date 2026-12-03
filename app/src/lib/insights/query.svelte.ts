@@ -1,7 +1,7 @@
 // Loads an Insights answer for the current scope and reloads it when the
 // scope changes. The previous answer stays visible (dimmed) meanwhile.
 
-import { errorMessage } from "$lib/errors";
+import { errorMessage } from "#lib/errors.ts";
 import { ask, insights } from "./store.svelte";
 import type { Scope } from "./types";
 

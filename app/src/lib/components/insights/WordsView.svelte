@@ -1,13 +1,13 @@
 <script lang="ts">
   import { SvelteSet } from "svelte/reactivity";
-  import { api } from "$lib/api";
-  import { num, t } from "$lib/i18n.svelte";
-  import { columnPath, compact, formatDate, monthName, percent, ticks } from "$lib/insights/chart";
-  import { useQuery } from "$lib/insights/query.svelte";
-  import { placeName } from "$lib/insights/store.svelte";
-  import { hideTip, showTip } from "$lib/insights/tooltip.svelte";
-  import { LENGTH_BUCKETS, type Scope } from "$lib/insights/types";
-  import type { PackageSummary } from "$lib/types";
+  import { api } from "#lib/api.ts";
+  import { num, t } from "#lib/i18n.svelte.ts";
+  import { columnPath, compact, formatDate, monthName, percent, ticks } from "#lib/insights/chart.ts";
+  import { useQuery } from "#lib/insights/query.svelte.ts";
+  import { placeName } from "#lib/insights/store.svelte.ts";
+  import { hideTip, showTip } from "#lib/insights/tooltip.svelte.ts";
+  import { LENGTH_BUCKETS, type Scope } from "#lib/insights/types.ts";
+  import type { PackageSummary } from "#lib/types.ts";
   import WordCloud from "./WordCloud.svelte";
 
   let {
