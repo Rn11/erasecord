@@ -208,4 +208,12 @@ jobs:
             echo
             echo "The builds are not code-signed yet; see the README for how to open them."
           } > body.md
+          # The parallel app builds can overwrite each other's entry in
+          # latest.json, so rebuild it from the uploaded .sig files.
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx latest.json; then
+            mkdir sigs
+            gh release download "$TAG" --pattern '*.sig' --dir sigs
+            python3 tools/latest_json.py "$TAG" sigs notes.md > latest.json
+            gh release upload "$TAG" latest.json --clobber
+          fi
           gh release edit "$TAG" --draft=false --latest --notes-file body.md
