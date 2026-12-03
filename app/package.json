@@ -1,6 +1,6 @@
 {
   "name": "erasecord-app",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "Desktop app to delete your own Discord messages",
   "type": "module",
   "imports": {
