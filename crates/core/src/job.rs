@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::future::Future;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -571,6 +572,7 @@ async fn run_from(
             Source::Search(cache) => cache,
             Source::Package(_) => None,
         },
+        failures_in_row: AtomicU32::new(0),
     };
     let mut total = Stats::default();
     let mut stopped_by = None;
@@ -605,7 +607,9 @@ async fn run_from(
         all_complete &= complete;
         match result {
             Ok(()) => {}
-            Err(err @ (Error::Unauthorized | Error::Cancelled)) => stopped_by = Some(err),
+            Err(err @ (Error::Unauthorized | Error::Cancelled | Error::Refused(_))) => {
+                stopped_by = Some(err)
+            }
             Err(err) => job.emit(Event::TargetFailed {
                 target_id: target.id,
                 error: err.to_string(),
@@ -706,7 +710,15 @@ struct Job<'a> {
     pace: Arc<Pace>,
     /// Messages found earlier, and where found ones are kept.
     cache: Option<&'a MessageCache>,
+    /// Deletions that failed one after the other.
+    failures_in_row: AtomicU32,
 }
+
+/// After this many failed deletions in a row the run stops: Discord is
+/// turning everything down (a block, a flagged account, no connection), and
+/// asking again and again helps nothing and can make it worse. The run can be
+/// continued later.
+const MAX_FAILURES_IN_ROW: u32 = 10;
 
 impl Job<'_> {
     fn resume(&self) -> Option<&Checkpoint> {
@@ -1180,7 +1192,11 @@ impl Job<'_> {
             .client
             .delete_message(message.channel_id, message.id)
             .await;
-        match delete::classify(result)? {
+        let outcome = delete::classify(result)?;
+        if !matches!(outcome, Outcome::Failed(_)) {
+            self.failures_in_row.store(0, Ordering::Relaxed);
+        }
+        match outcome {
             Outcome::Deleted | Outcome::AlreadyGone => {
                 stats.deleted += 1;
                 if let Some(cache) = self.cache {
@@ -1199,6 +1215,14 @@ impl Job<'_> {
                     message_id: message.id,
                     error: err.to_string(),
                 });
+                let failures = self.failures_in_row.fetch_add(1, Ordering::Relaxed) + 1;
+                if failures >= MAX_FAILURES_IN_ROW {
+                    return Err(Error::Refused(format!(
+                        "stopped after {failures} deletions in a row failed, to go easy on your \
+                         account. The last answer was: {err}. Wait a while, check that Discord \
+                         works in your browser, then continue the clean-up."
+                    )));
+                }
             }
         }
         let (pause, long) = self.pace.after_delete();

@@ -34,6 +34,10 @@ pub enum Error {
     #[error("could not read the data package: {0}")]
     Package(String),
 
+    /// Discord keeps turning deletions down; going on could harm the account.
+    #[error("{0}")]
+    Refused(String),
+
     #[error("cancelled")]
     Cancelled,
 }

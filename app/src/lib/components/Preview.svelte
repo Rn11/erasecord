@@ -285,11 +285,18 @@
   }
 
 
+  /* Stays in view while the numbers above scroll. */
   footer {
+    position: sticky;
+    bottom: -20px;
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    padding-top: 6px;
+    margin: 0 -20px -20px;
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+    border-radius: 0 0 var(--radius) var(--radius);
+    background: var(--panel);
   }
 
   .spacer {

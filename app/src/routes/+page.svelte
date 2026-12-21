@@ -8,7 +8,8 @@
   import { applyScanEvent, countOf, fromPackage, newScan, sanitizeOptions, totalOf, type ScanState } from "#lib/scan.ts";
   import { errorMessage } from "#lib/errors.ts";
   import { applyDocumentLanguage, num, t } from "#lib/i18n.svelte.ts";
-  import LanguagePicker from "#lib/components/LanguagePicker.svelte";
+  import SettingsMenu from "#lib/components/SettingsMenu.svelte";
+  import Steps from "#lib/components/Steps.svelte";
   import {
     contentProblem,
     displayName,
@@ -593,8 +594,12 @@
           {t("nav.insights")}
         </button>
       </nav>
-      <span class="spacer"></span>
-      <LanguagePicker />
+      <span class="spacer">
+        {#if user && tab === "cleanup" && (screen === "setup" || screen === "preview" || screen === "progress")}
+          <Steps current={screen === "setup" ? 1 : screen === "preview" ? 2 : 3} />
+        {/if}
+      </span>
+      <SettingsMenu />
       {#if user}
         <span class="user">
           <Avatar
@@ -782,6 +787,10 @@
 
   .spacer {
     flex: 1;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+    overflow: hidden;
   }
 
   .tabs {

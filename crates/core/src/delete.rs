@@ -56,13 +56,22 @@ pub(crate) fn classify(result: Result<()>) -> Result<Outcome> {
         Err(Error::Api {
             code: Some(50021), ..
         }) => Ok(Outcome::Skipped(SkipReason::SystemMessage)),
+        Err(Error::Api {
+            code: Some(50001 | 50013),
+            ..
+        }) => Ok(Outcome::Skipped(SkipReason::NoPermission)),
+        // A 403 that is about the account or the connection, not about this
+        // message: Discord wants the account verified (40002), or the answer
+        // is not Discord's own (a block page has no error code). These count
+        // as failures, so a run of them stops the job.
         Err(
-            Error::Api { status: 403, .. }
-            | Error::Api {
-                code: Some(50001 | 50013),
+            err @ Error::Api {
+                status: 403,
+                code: None | Some(40002),
                 ..
             },
-        ) => Ok(Outcome::Skipped(SkipReason::NoPermission)),
+        ) => Ok(Outcome::Failed(err)),
+        Err(Error::Api { status: 403, .. }) => Ok(Outcome::Skipped(SkipReason::NoPermission)),
         Err(err) => Ok(Outcome::Failed(err)),
     }
 }

@@ -1283,6 +1283,28 @@ async fn a_continued_run_retries_failed_messages_above_where_it_stopped() {
     assert!(fake.remaining().is_empty());
 }
 
+/// Discord turning down one deletion after the other (here: the account
+/// must be verified first) ends the run instead of asking for every message.
+#[tokio::test]
+async fn a_run_stops_after_many_failed_deletions_in_a_row() {
+    let messages: Vec<FakeMessage> = (0..15)
+        .map(|minute| FakeMessage::in_dm(minute, 0))
+        .collect();
+    let mut state = State::with_messages(messages.clone());
+    for message in &messages {
+        state.delete_errors.insert(message.id, (403, 40002));
+    }
+    let fake = FakeDiscord::start(state).await;
+
+    let (summary, _) = run_job(&fake, &[dm_target()], Filter::default(), fast()).await;
+
+    assert_eq!(summary.stats.failed, 10);
+    assert_eq!(fake.delete_calls(), 10);
+    assert!(!summary.cancelled);
+    assert!(summary.error.is_some_and(|e| e.contains("in a row")));
+    assert_eq!(fake.remaining().len(), 15);
+}
+
 #[tokio::test]
 async fn a_stopped_package_run_can_be_continued() {
     let messages: Vec<FakeMessage> = (0..30)
