@@ -494,7 +494,7 @@
       </label>
       <div class="indent dates" class:disabled={range.mode !== "between"}>
         <input type="date" bind:value={range.from} disabled={range.mode !== "between"} aria-label={t("setup.from")} />
-        <span class="muted">{t("setup.and")}</span>
+        <span class="muted small">{t("setup.and")}</span>
         <input type="date" bind:value={range.to} disabled={range.mode !== "between"} aria-label={t("setup.to")} />
       </div>
 
@@ -697,6 +697,11 @@
 
     .options {
       overflow: visible;
+    }
+
+    .footer {
+      bottom: 0;
+      border-radius: 0 0 var(--radius) var(--radius);
     }
   }
 
@@ -1063,9 +1068,13 @@
     width: 80px;
   }
 
+  .dates {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
   .dates input {
-    flex: 1;
-    min-width: 130px;
+    padding-inline: 8px;
   }
 
   details summary {
@@ -1097,12 +1106,17 @@
     width: 90px;
   }
 
+  /* Stays in view while the settings above scroll, so the next step is
+     always one click away. */
   .footer {
-    margin-top: auto;
+    position: sticky;
+    bottom: -20px;
+    margin: auto -20px -20px;
     display: grid;
     gap: 10px;
-    padding-top: 14px;
+    padding: 14px 20px 20px;
     border-top: 1px solid var(--border);
+    background: var(--panel);
   }
 
   .problem {

@@ -3,7 +3,7 @@
   import { api } from "#lib/api.ts";
   import { errorMessage } from "#lib/errors.ts";
   import { t } from "#lib/i18n.svelte.ts";
-  import LanguagePicker from "./LanguagePicker.svelte";
+  import SettingsMenu from "./SettingsMenu.svelte";
   import type { User } from "#lib/types.ts";
 
   let {
@@ -48,7 +48,7 @@
     <header>
       <div class="title-row">
         <h1>EraseCord</h1>
-        <LanguagePicker />
+        <SettingsMenu />
       </div>
       <p class="muted">{t("login.tagline")}</p>
     </header>

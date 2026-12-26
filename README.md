@@ -259,6 +259,8 @@ s](https://github.com/victornpb/undiscord/discussions/414) to avoid that. EraseC
   pause 25 % longer
   (up to four times the setting) for the rest of the run;
 - messages are searched for once, not again for the dry run and the clean-up.
+- after 10 deletions in a row that Discord turns down or that fail, the run stops instead of asking for every
+  remaining message; it can be continued later.
 
 That makes about 1,100 deletions an hour. The pauses can be changed under *Speed* (app) or with
 `--delete-delay` and `--search-delay` (CLI), but shorter ones make rate limits and attention from Discord more

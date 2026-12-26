@@ -34,14 +34,8 @@
   }
 
   img.avatar {
-    outline: 1px solid rgb(0 0 0 / 0.1);
+    outline: 1px solid var(--avatar-ring);
     outline-offset: -1px;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    img.avatar {
-      outline-color: rgb(255 255 255 / 0.1);
-    }
   }
 
   .initials {

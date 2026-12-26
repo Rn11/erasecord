@@ -109,15 +109,17 @@ impl Package {
         let io = |err: std::io::Error| Error::Package(format!("{}: {err}", path.display()));
         if path.is_dir() {
             let mut files = Vec::new();
-            collect_files(path, path, 0, &mut files).map_err(io)?;
+            let mut budget = MAX_PACKAGE_BYTES;
+            collect_files(path, path, 0, &mut budget, &mut files)?;
             Package::from_files(files)
         } else {
             let file = File::open(path).map_err(io)?;
             let mut zip = zip::ZipArchive::new(BufReader::new(file))
                 .map_err(|err| Error::Package(format!("not a zip file: {err}")))?;
             let mut files = Vec::new();
+            let mut budget = MAX_PACKAGE_BYTES;
             for index in 0..zip.len() {
-                let mut entry = zip
+                let entry = zip
                     .by_index(index)
                     .map_err(|err| Error::Package(format!("damaged zip file: {err}")))?;
                 // A name that cannot be decoded is no file of a Discord package.
@@ -127,8 +129,8 @@ impl Package {
                 if !entry.is_file() || message_file(&name).is_none() {
                     continue;
                 }
-                let mut data = Vec::with_capacity(entry.size().min(64 << 20) as usize);
-                entry.read_to_end(&mut data).map_err(io)?;
+                let declared = entry.size();
+                let data = read_limited(entry, declared, &mut budget, &name)?;
                 files.push((name, data));
             }
             Package::from_files(files)
@@ -352,20 +354,51 @@ fn message_file(path: &str) -> Option<MessageFile> {
     }
 }
 
+/// The most one file of a package may hold once unpacked, and all message
+/// files together. Real packages stay far below; the limits keep a crafted
+/// archive (a few kilobytes that unpack to gigabytes) from using up the
+/// memory.
+const MAX_FILE_BYTES: u64 = 512 << 20;
+const MAX_PACKAGE_BYTES: u64 = 3 << 30;
+
+/// Reads one file of a package, refusing it once it is larger than a
+/// package's file can be or the package as a whole grows too large. The
+/// declared size is not trusted: reading stops at the limit either way.
+fn read_limited(reader: impl Read, declared: u64, budget: &mut u64, name: &str) -> Result<Vec<u8>> {
+    let too_large = || Error::Package(format!("{name} is too large to be part of a data package"));
+    let limit = MAX_FILE_BYTES.min(*budget);
+    if declared > limit {
+        return Err(too_large());
+    }
+    let mut data = Vec::with_capacity(declared.min(64 << 20) as usize);
+    reader
+        .take(limit + 1)
+        .read_to_end(&mut data)
+        .map_err(|err| Error::Package(format!("{name}: {err}")))?;
+    let size = data.len() as u64;
+    if size > limit {
+        return Err(too_large());
+    }
+    *budget -= size;
+    Ok(data)
+}
+
 fn collect_files(
     root: &Path,
     dir: &Path,
     depth: usize,
+    budget: &mut u64,
     files: &mut Vec<(String, Vec<u8>)>,
-) -> std::io::Result<()> {
+) -> Result<()> {
     if depth > 4 {
         return Ok(());
     }
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
+    let io = |err: std::io::Error| Error::Package(format!("{}: {err}", dir.display()));
+    for entry in std::fs::read_dir(dir).map_err(io)? {
+        let entry = entry.map_err(io)?;
         let path = entry.path();
-        if entry.file_type()?.is_dir() {
-            collect_files(root, &path, depth + 1, files)?;
+        if entry.file_type().map_err(io)?.is_dir() {
+            collect_files(root, &path, depth + 1, budget, files)?;
             continue;
         }
         let relative = path.strip_prefix(root).unwrap_or(&path);
@@ -375,7 +408,10 @@ fn collect_files(
             .collect::<Vec<_>>()
             .join("/");
         if message_file(&name).is_some() {
-            files.push((name, std::fs::read(&path)?));
+            let file = File::open(&path).map_err(io)?;
+            let declared = file.metadata().map_err(io)?.len();
+            let data = read_limited(file, declared, budget, &name)?;
+            files.push((name, data));
         }
     }
     Ok(())
@@ -785,6 +821,28 @@ mod tests {
     fn rejects_other_files() {
         let err = Package::from_files(vec![file("account/user.json", "{}")]).unwrap_err();
         assert!(err.to_string().contains("data package"));
+    }
+
+    #[test]
+    fn refuses_files_beyond_the_size_limits() {
+        let data = [b'x'; 100];
+        // Fits: the budget shrinks by what was read.
+        let mut budget = 150;
+        assert_eq!(
+            read_limited(&data[..], 100, &mut budget, "a")
+                .unwrap()
+                .len(),
+            100
+        );
+        assert_eq!(budget, 50);
+        // The package as a whole would grow too large.
+        assert!(read_limited(&data[..], 100, &mut budget, "b").is_err());
+        // A declared size that lies does not get more read than is left.
+        assert!(read_limited(&data[..], 10, &mut budget, "c").is_err());
+        assert_eq!(budget, 50);
+        // Larger than any single file may be.
+        let mut budget = u64::MAX;
+        assert!(read_limited(&data[..], MAX_FILE_BYTES + 1, &mut budget, "d").is_err());
     }
 
     #[test]

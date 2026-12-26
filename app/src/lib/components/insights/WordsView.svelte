@@ -19,6 +19,27 @@
   const q = useQuery("words", () => scope, api.insightsWords);
   /** Custom emoji whose picture could not be loaded (e.g. offline). */
   const broken = new SvelteSet<string>();
+
+  // Pictures of server emoji come from Discord's image server. Insights is
+  // otherwise offline, so they are loaded only once the user asks for them.
+  const PICTURES_KEY = "erasecord.emojiPictures";
+  function savedPictures(): boolean {
+    try {
+      return localStorage.getItem(PICTURES_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+  let pictures = $state(savedPictures());
+  function setPictures(on: boolean) {
+    pictures = on;
+    try {
+      if (on) localStorage.setItem(PICTURES_KEY, "1");
+      else localStorage.removeItem(PICTURES_KEY);
+    } catch {
+      // Not remembered, but still used until the app closes.
+    }
+  }
   const data = $derived(q.data);
   const topMax = $derived(Math.max(1, ...(data?.words ?? []).slice(0, 30).map((w) => w.count)));
   const emojiTotal = $derived(Math.max(1, data?.total_emoji ?? 1));
@@ -139,7 +160,7 @@
                 ])}
               onpointerleave={hideTip}
             >
-              {#if e.id && /^\d+$/.test(e.id) && !broken.has(e.id)}
+              {#if pictures && e.id && /^\d+$/.test(e.id) && !broken.has(e.id)}
                 <img
                   onerror={() => broken.add(e.id ?? "")}
                   src="https://cdn.discordapp.com/emojis/{e.id}.{e.animated ? 'gif' : 'webp'}?size=48"
@@ -157,7 +178,14 @@
             </span>
           {/each}
         </div>
-        {#if data.emoji.some((e) => e.id)}<p class="muted small">{t("insights.customEmojiNote")}</p>{/if}
+        {#if data.emoji.some((e) => e.id)}
+          <p class="muted small">
+            {pictures ? t("insights.customEmojiNote") : t("insights.customEmojiOff")}
+            <button type="button" class="link small" onclick={() => setPictures(!pictures)}>
+              {pictures ? t("insights.hideEmojiPictures") : t("insights.loadEmojiPictures")}
+            </button>
+          </p>
+        {/if}
       </figure>
     {/if}
 
