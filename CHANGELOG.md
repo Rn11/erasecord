@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3
+
+- **Security updates:** the TLS library used for all connections (rustls) and the cookie library are updated
+  to fix several published flaws. No behaviour changes.
+
 ## 0.6.2
 
 - **Security updates:** the zip reader used for data packages is updated to fix several published flaws in how
